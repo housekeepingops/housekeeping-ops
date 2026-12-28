@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0F2942">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Housekeeping Ops">
+
+  <link rel="icon" type="image/png" sizes="32x32" href="icon.png?v=3">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon.png?v=3">
+  <link rel="shortcut icon" type="image/png" href="icon.png?v=3">
+  <link rel="apple-touch-icon" href="icon.png?v=3">
+  <link rel="manifest" href="manifest.json">
+
+  <title>Housekeeping Ops</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F2942; }
+    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    #btnActivarAlertas {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 99999;
+      background: #16a34a;
+      color: #ffffff;
+      border: none;
+      border-radius: 999px;
+      padding: 12px 18px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+      cursor: pointer;
+      display: none;
+    }
+  </style>
+
+  <!-- Notificaciones Push Selectivas (OneSignal v16) -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN (SOLO EDITA ESTAS 2 LÍNEAS Y LA URL DEL IFRAME ABAJO)
+    // =========================================================================
+    var ONESIGNAL_APP_ID = "PEGA_AQUI_TU_NUEVO_ONESIGNAL_APP_ID";
+    var REPO_NAME = "housekeeping-ops"; // Si nombraste diferente tu repositorio en GitHub, cámbialo aquí
+    // =========================================================================
+
+    var hkIframeSource = null;
+    var hkOneSignalRef = null;
+    var hkCurrentSubId = "";
+
+    function hkReadPushSubId() {
+      try {
+        if (hkOneSignalRef && hkOneSignalRef.User && hkOneSignalRef.User.PushSubscription) {
+          var ps = hkOneSignalRef.User.PushSubscription;
+          if (ps.id && ps.optedIn !== false) return String(ps.id);
+        }
+      } catch (_) {}
+      return hkCurrentSubId || "";
+    }
+
+    function hkSendSubToIframe(explicitId) {
+      var subId = explicitId || hkReadPushSubId();
+      if (subId) hkCurrentSubId = subId;
+      if (!hkIframeSource || !hkCurrentSubId) return;
+      try {
+        hkIframeSource.postMessage({ type: "HK_PUSH_SUB", subscriptionId: hkCurrentSubId }, "*");
+      } catch (_) {}
+    }
+
+    if (ONESIGNAL_APP_ID && ONESIGNAL_APP_ID.indexOf("PEGA_AQUI") === -1) {
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      OneSignalDeferred.push(async function(OneSignal) {
+        hkOneSignalRef = OneSignal;
+        var basePath = REPO_NAME ? ("/" + REPO_NAME.replace(/^\/+|\/+$/g, "")) : "";
+        await OneSignal.init({
+          appId: ONESIGNAL_APP_ID,
+          serviceWorkerPath: basePath + "/OneSignalSDKWorker.js",
+          serviceWorkerParam: { scope: basePath + "/onesignal/" }
+        });
+
+        var btn = document.getElementById("btnActivarAlertas");
+
+        function actualizarBoton() {
+          if (OneSignal.Notifications.isPushSupported() && !OneSignal.Notifications.permission) {
+            btn.style.display = "block";
+          } else {
+            btn.style.display = "none";
+          }
+        }
+
+        actualizarBoton();
+        hkSendSubToIframe();
+
+        OneSignal.Notifications.addEventListener("permissionChange", function() {
+          actualizarBoton();
+          hkSendSubToIframe();
+        });
+
+        if (OneSignal.User && OneSignal.User.PushSubscription) {
+          OneSignal.User.PushSubscription.addEventListener("change", function(event) {
+            var newId = (event && event.current && event.current.id) ? String(event.current.id) : hkReadPushSubId();
+            hkSendSubToIframe(newId);
+          });
+        }
+
+        btn.addEventListener("click", async function() {
+          await OneSignal.Notifications.requestPermission();
+          if (OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn === false) {
+            try { await OneSignal.User.PushSubscription.optIn(); } catch (_) {}
+          }
+          actualizarBoton();
+          hkSendSubToIframe();
+        });
+      });
+    }
+
+    // Puente de vibración y sincronización de Subscription ID con la app
+    window.addEventListener("message", function(event) {
+      if (!event.data || !event.data.type) return;
+      if (event.data.type === "HK_PUSH_HELLO") {
+        hkIframeSource = event.source;
+        hkSendSubToIframe();
+        return;
+      }
+      if (event.data.type === "HK_VIBRATE") {
+        if (!hkIframeSource && event.source) hkIframeSource = event.source;
+        if (navigator.vibrate) {
+          navigator.vibrate(event.data.pattern || 25);
+        }
+      }
+    });
+  </script>
+</head>
+<body>
+  <!-- REEMPLAZA PEGA_AQUI_TU_NUEVA_URL_EXEC por la URL /exec generada en tu nueva cuenta de Google -->
+  <iframe src="PEGA_AQUI_TU_NUEVA_URL_EXEC" allow="camera; clipboard-write" allowfullscreen></iframe>
+  <button id="btnActivarAlertas" type="button">🔔 Activar alertas</button>
+</body>
+</html>
