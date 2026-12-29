@@ -180,7 +180,7 @@
         type: "HK_HOST_CAPS",
         camera: true,
         download: true,
-        version: 7
+        version: 8
       }, false);
     }
 
@@ -261,7 +261,7 @@
     }
 
     /* =========================================================================
-     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v7 (Android S25 Ultra + iPhone iOS)
+     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v8 (Android S25 Ultra + iPhone iOS)
      * - QR / Barras: Hardware BarcodeDetector nativo en Android/Chrome + jsQR & ZXing en iPhone iOS
      * - Texto en Vivo (OCR): Recorte matemático exacto object-fit:cover + Tesseract v5 fast (jsDelivr)
      * - Control de Zoom 2x, Linterna y Cambio de Lente trasero para Samsung S25 Ultra
@@ -693,14 +693,7 @@
           }
         }
       };
-      var fastOpts = {
-        langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_fast",
-        logger: loggerFn
-      };
-      return window.Tesseract.createWorker("eng", 1, fastOpts)
-        .catch(function() {
-          return window.Tesseract.createWorker("eng", 1, { logger: loggerFn });
-        })
+      return window.Tesseract.createWorker("eng", 1, { logger: loggerFn })
         .then(function(worker) {
           hkCam.ocrWorker = worker;
           return worker.setParameters({
