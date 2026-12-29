@@ -17,8 +17,93 @@
 
   <title>Housekeeping Ops</title>
   <style>
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F2942; }
-    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F2942; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    #hkAppFrame { position: fixed; left: 0; right: 0; top: 0; bottom: 0; width: 100%; height: 100%; border: 0; transition: top 0.18s ease, height 0.18s ease; }
+
+    /* Top-Level Native Camera Dock (Android S25 Ultra + iPhone iOS Safari / PWA) */
+    #hkCamDock {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 999990;
+      background: #0B1929; color: #FFFFFF;
+      padding-top: env(safe-area-inset-top);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+      border-bottom: 2px solid #0EA5E9;
+      display: none; flex-direction: column;
+    }
+    #hkCamDock.open { display: flex; }
+    .hkc-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 10px; background: #0F2942;
+    }
+    .hkc-title { font-size: 12.5px; font-weight: 800; color: #E0F2FE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hkc-bar-btns { display: flex; gap: 6px; flex-shrink: 0; }
+    .hkc-btn {
+      border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.12); color: #fff;
+      border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .hkc-btn-close { background: #DC2626; border-color: #EF4444; }
+    .hkc-btn-green { background: #16A34A; border-color: #22C55E; padding: 10px 16px; font-size: 14px; border-radius: 10px; }
+    .hkc-btn.active { background: #0EA5E9; border-color: #38BDF8; }
+    .hkc-stage {
+      position: relative; width: 100%; height: 215px; background: #000; overflow: hidden;
+    }
+    #hkcVideo {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    #hkcQrHost {
+      position: absolute; inset: 0; width: 100%; height: 100%; background: #000; overflow: hidden;
+    }
+    #hkcQrHost video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+    .hkc-shade-top, .hkc-shade-bot {
+      position: absolute; left: 0; right: 0; background: rgba(15, 23, 42, 0.56); pointer-events: none; z-index: 2;
+    }
+    .hkc-shade-top { top: 0; height: 28%; }
+    .hkc-shade-bot { bottom: 0; height: 28%; }
+    .hkc-reticle {
+      position: absolute; left: 8%; right: 8%; top: 28%; bottom: 28%;
+      border: 2.5px solid #38BDF8; border-radius: 10px; pointer-events: none; z-index: 3;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.25) inset;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .hkc-reticle.hit {
+      border-color: #10B981;
+      box-shadow: 0 0 0 3px rgba(16,185,129,0.5), 0 0 18px rgba(16,185,129,0.6) inset;
+    }
+    .hkc-step {
+      position: absolute; top: 6px; left: 8px; right: 8px; z-index: 4;
+      background: rgba(15, 41, 66, 0.88); color: #fff; font-size: 11.5px; font-weight: 800;
+      padding: 5px 10px; border-radius: 999px; text-align: center; pointer-events: none;
+    }
+    .hkc-perm-overlay {
+      position: absolute; inset: 0; z-index: 6; background: rgba(11, 25, 41, 0.94);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 14px; text-align: center; gap: 10px;
+    }
+    .hkc-perm-overlay.show { display: flex; }
+    .hkc-perm-msg { font-size: 12.5px; color: #E2E8F0; line-height: 1.4; max-width: 340px; }
+    .hkc-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      padding: 6px 10px; background: #0F172A; font-size: 11.5px; font-weight: 700; color: #CBD5E1;
+    }
+    .hkc-readout { flex: 1; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hkc-readout.hit { color: #34D399; }
+    .hkc-modes { display: flex; gap: 4px; flex-shrink: 0; }
+    .hkc-pill {
+      border: 1px solid #334155; background: #1E293B; color: #CBD5E1;
+      border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .hkc-pill.active { background: #0EA5E9; border-color: #38BDF8; color: #fff; }
+
+    /* iOS / Android Top-Level Download Toast Bar */
+    #hkDlBanner {
+      position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 999995;
+      background: #0F2942; color: #fff; border: 1.5px solid #38BDF8; border-radius: 14px;
+      padding: 11px 14px; box-shadow: 0 10px 26px rgba(0,0,0,0.4);
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    #hkDlBanner.show { display: flex; }
+    #hkDlText { font-size: 12.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+
     #btnActivarAlertas {
       position: fixed;
       bottom: 18px;
@@ -42,15 +127,27 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
     // =========================================================================
-    // CONFIGURACIÓN (PEGA AQUÍ TU NUEVO APP ID Y TU NUEVA URL /exec ABAJO)
+    // CONFIGURACIÓN (CONSERVA TU APP ID Y TU REPO)
     // =========================================================================
     var ONESIGNAL_APP_ID = "f823bd67-661b-470c-a952-37d929973fa8";
-    var REPO_NAME = "housekeeping-ops"; // Si nombraste diferente tu repositorio en GitHub, cámbialo aquí
+    var REPO_NAME = "housekeeping-ops";
     // =========================================================================
 
     var hkIframeSource = null;
     var hkOneSignalRef = null;
     var hkCurrentSubId = "";
+
+    function hkGetIframeWindow() {
+      if (hkIframeSource) return hkIframeSource;
+      var ifr = document.getElementById("hkAppFrame");
+      return (ifr && ifr.contentWindow) ? ifr.contentWindow : null;
+    }
+
+    function hkPostToApp(msg) {
+      var target = hkGetIframeWindow();
+      if (!target) return;
+      try { target.postMessage(msg, "*"); } catch (_) {}
+    }
 
     function hkReadPushSubId() {
       try {
@@ -66,15 +163,16 @@
       var subId = explicitId || hkReadPushSubId();
       if (subId) hkCurrentSubId = subId;
       if (!hkCurrentSubId) return;
-      var target = hkIframeSource;
-      if (!target) {
-        var ifr = document.getElementById("hkAppFrame");
-        if (ifr && ifr.contentWindow) target = ifr.contentWindow;
-      }
-      if (!target) return;
-      try {
-        target.postMessage({ type: "HK_PUSH_SUB", subscriptionId: hkCurrentSubId }, "*");
-      } catch (_) {}
+      hkPostToApp({ type: "HK_PUSH_SUB", subscriptionId: hkCurrentSubId });
+    }
+
+    function hkSendHostCaps() {
+      hkPostToApp({
+        type: "HK_HOST_CAPS",
+        camera: true,
+        download: true,
+        version: 6
+      });
     }
 
     if (ONESIGNAL_APP_ID && ONESIGNAL_APP_ID.indexOf("PEGA_AQUI") === -1) {
@@ -101,7 +199,6 @@
           }
         }
 
-        // Si ya dio permiso antes pero quedó optedOut, reactivar automáticamente
         if (OneSignal.Notifications.permission && OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn === false) {
           try { await OneSignal.User.PushSubscription.optIn(); } catch (_) {}
         }
@@ -109,7 +206,6 @@
         actualizarBoton();
         hkSendSubToIframe();
 
-        // Esperar hasta 20s si OneSignal todavía está generando el PushSubscription ID
         var waitTries = 0;
         var waitTimer = setInterval(function() {
           waitTries++;
@@ -122,7 +218,6 @@
           }
         }, 1500);
 
-        // Asegurar que la notificación también aparezca si la app está abierta en primer plano
         OneSignal.Notifications.addEventListener("foregroundWillDisplay", function(event) {
           try {
             if (event && event.notification && typeof event.notification.display === "function") {
@@ -156,26 +251,635 @@
       });
     }
 
-    // Puente de vibración y sincronización de Subscription ID con la app
+    /* =========================================================================
+     * PUENTE NATIVO DE CÁMARA TOP-LEVEL (QR / BARRAS + OCR EN VIVO SIN FOTO)
+     * Corre en el dominio principal (github.io) para que el permiso de cámara
+     * aparezca y funcione en Samsung S25 Ultra (Android) y iPhone (iOS/Safari/PWA).
+     * Carga diferida: 0 KB hasta que un Admin/Master presione abrir cámara.
+     * ========================================================================= */
+    var hkCam = {
+      open: false,
+      mode: "ocr",        // "qr" | "ocr"
+      lang: "es",
+      view: "checkout",
+      ocrMode: "AUTO",
+      stream: null,
+      qrInstance: null,
+      ocrWorker: null,
+      ocrTimer: null,
+      ocrBusy: false,
+      paused: false,
+      torchOn: false,
+      rearDevices: [],
+      rearIdx: 0,
+      lastQrText: "",
+      lastQrTs: 0,
+      libPromises: {}
+    };
+
+    var HK_CAM_LIBS = {
+      qr:  { url: "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js", check: function(){ return typeof window.Html5Qrcode !== "undefined"; } },
+      ocr: { url: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", check: function(){ return typeof window.Tesseract !== "undefined"; } }
+    };
+
+    function hkLoadCamLib(key) {
+      var spec = HK_CAM_LIBS[key];
+      if (!spec) return Promise.reject(new Error("Unknown lib"));
+      if (spec.check()) return Promise.resolve();
+      if (hkCam.libPromises[key]) return hkCam.libPromises[key];
+      hkCam.libPromises[key] = new Promise(function(resolve, reject) {
+        var s = document.createElement("script");
+        s.src = spec.url;
+        s.async = true;
+        s.onload = function() {
+          if (spec.check()) resolve();
+          else { delete hkCam.libPromises[key]; reject(new Error("Lib unavailable: " + key)); }
+        };
+        s.onerror = function() {
+          delete hkCam.libPromises[key];
+          reject(new Error("Network error loading " + key));
+        };
+        document.head.appendChild(s);
+      });
+      return hkCam.libPromises[key];
+    }
+
+    function hkCamT(k) {
+      var es = hkCam.lang === "es";
+      var map = {
+        qrTitle: es ? "Escáner QR / Código de Barras" : "QR / Barcode Scanner",
+        ocrTitle: es ? "Lector de Texto en Vivo (Sin Foto)" : "Live Text Reader (No Photo)",
+        close: es ? "Cerrar" : "Close",
+        allowBtn: es ? "📷 Activar / Permitir Cámara" : "📷 Allow / Start Camera",
+        needTap: es ? "Toca el botón verde para activar tu cámara y aprobar el permiso." : "Tap the green button to start your camera and approve permission.",
+        deniedHelp: es
+          ? "El navegador bloqueó el permiso de cámara. En Android/Samsung: toca el ícono de ajustes junto a la dirección web → Permisos → Cámara → Permitir. En iPhone: toca aA (o Ajustes → Safari) → Cámara → Permitir, y luego presiona el botón verde."
+          : "Camera permission was blocked. On Android/Samsung: tap the site settings icon next to the URL → Permissions → Camera → Allow. On iPhone: tap aA (or Settings → Safari) → Camera → Allow, then tap the green button.",
+        loadingOcr: es ? "Cargando lector de texto (solo 1ra vez)..." : "Loading live text reader (1st time only)...",
+        loadingQr: es ? "Iniciando escáner QR / Barras..." : "Starting QR / Barcode scanner...",
+        listening: es ? "Leyendo en vivo — centra el texto en el recuadro azul..." : "Scanning live — aim text inside the blue box...",
+        qrReady: es ? "Apunta al código QR o código de barras..." : "Point at QR code or barcode...",
+        modeAuto: "Auto",
+        modeName: es ? "Nombre" : "Name",
+        modeKey: es ? "Llave" : "Key"
+      };
+      return map[k] || k;
+    }
+
+    function hkLayoutFrameForDock() {
+      var dock = document.getElementById("hkCamDock");
+      var ifr = document.getElementById("hkAppFrame");
+      if (!dock || !ifr) return;
+      if (hkCam.open) {
+        var h = dock.offsetHeight || 285;
+        ifr.style.top = h + "px";
+        ifr.style.height = "calc(100% - " + h + "px)";
+      } else {
+        ifr.style.top = "0px";
+        ifr.style.height = "100%";
+      }
+    }
+
+    window.addEventListener("resize", function() { if (hkCam.open) hkLayoutFrameForDock(); });
+
+    function hkShowPermOverlay(msgText, showBtn) {
+      var ov = document.getElementById("hkcPermOverlay");
+      var msg = document.getElementById("hkcPermMsg");
+      var btn = document.getElementById("hkcPermBtn");
+      if (!ov) return;
+      if (msg) msg.textContent = msgText || hkCamT("needTap");
+      if (btn) {
+        btn.textContent = hkCamT("allowBtn");
+        btn.style.display = showBtn === false ? "none" : "inline-block";
+      }
+      ov.classList.add("show");
+    }
+
+    function hkHidePermOverlay() {
+      var ov = document.getElementById("hkcPermOverlay");
+      if (ov) ov.classList.remove("show");
+    }
+
+    function hkStopCamTracksOnly() {
+      if (hkCam.ocrTimer) { clearTimeout(hkCam.ocrTimer); hkCam.ocrTimer = null; }
+      hkCam.ocrBusy = false;
+      hkCam.torchOn = false;
+      var torchBtn = document.getElementById("hkcTorchBtn");
+      if (torchBtn) { torchBtn.style.display = "none"; torchBtn.classList.remove("active"); }
+
+      if (hkCam.stream) {
+        try { hkCam.stream.getTracks().forEach(function(t){ try { t.stop(); } catch(_){} }); } catch(_){}
+        hkCam.stream = null;
+      }
+      var vid = document.getElementById("hkcVideo");
+      if (vid) { try { vid.srcObject = null; } catch(_){} }
+
+      if (hkCam.qrInstance) {
+        var qRef = hkCam.qrInstance;
+        hkCam.qrInstance = null;
+        try { qRef.stop().catch(function(){}).finally(function(){ try { qRef.clear(); } catch(_){} }); } catch(_){}
+      }
+      var qHost = document.getElementById("hkcQrHost");
+      if (qHost) qHost.innerHTML = "";
+    }
+
+    function hkCloseTopCamera(notifyIframe) {
+      hkCam.open = false;
+      hkCam.paused = false;
+      hkStopCamTracksOnly();
+      if (hkCam.ocrWorker) {
+        var w = hkCam.ocrWorker;
+        hkCam.ocrWorker = null;
+        try { w.terminate().catch(function(){}); } catch(_){}
+      }
+      var dock = document.getElementById("hkCamDock");
+      if (dock) dock.classList.remove("open");
+      hkHidePermOverlay();
+      hkLayoutFrameForDock();
+      if (notifyIframe) hkPostToApp({ type: "HK_CAM_CLOSED" });
+    }
+
+    function hkDiscoverRearCameras() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
+      return navigator.mediaDevices.enumerateDevices()
+        .then(function(devs) {
+          var vids = devs.filter(function(d){ return d.kind === "videoinput"; });
+          var rears = vids.filter(function(d){ return /back|rear|environment|trasera/i.test(d.label || ""); });
+          hkCam.rearDevices = rears.length ? rears : vids;
+          var swBtn = document.getElementById("hkcSwitchBtn");
+          if (swBtn) swBtn.style.display = hkCam.rearDevices.length > 1 ? "inline-block" : "none";
+          return hkCam.rearDevices;
+        })
+        .catch(function(){ return []; });
+    }
+
+    function hkApplyCameraEnhancements(stream) {
+      try {
+        var track = stream.getVideoTracks()[0];
+        if (!track || !track.getCapabilities) return;
+        var caps = track.getCapabilities() || {};
+        var adv = {};
+        if (caps.focusMode && caps.focusMode.indexOf("continuous") !== -1) adv.focusMode = "continuous";
+        if (Object.keys(adv).length && track.applyConstraints) {
+          track.applyConstraints({ advanced: [adv] }).catch(function(){});
+        }
+        var torchBtn = document.getElementById("hkcTorchBtn");
+        if (torchBtn) {
+          torchBtn.style.display = caps.torch ? "inline-block" : "none";
+          torchBtn.classList.remove("active");
+        }
+      } catch (_) {}
+    }
+
+    function hkToggleTorch() {
+      if (!hkCam.stream) return;
+      try {
+        var track = hkCam.stream.getVideoTracks()[0];
+        if (!track || !track.applyConstraints) return;
+        hkCam.torchOn = !hkCam.torchOn;
+        track.applyConstraints({ advanced: [{ torch: hkCam.torchOn }] })
+          .then(function() {
+            var btn = document.getElementById("hkcTorchBtn");
+            if (btn) btn.classList.toggle("active", hkCam.torchOn);
+          })
+          .catch(function() { hkCam.torchOn = false; });
+      } catch (_) {}
+    }
+
+    function hkSwitchRearLens() {
+      if (!hkCam.rearDevices || hkCam.rearDevices.length <= 1) return;
+      hkCam.rearIdx = (hkCam.rearIdx + 1) % hkCam.rearDevices.length;
+      hkStartHardwareCamera(true);
+    }
+
+    function hkGetVideoConstraints(useSpecificDevice) {
+      if (useSpecificDevice && hkCam.rearDevices[hkCam.rearIdx] && hkCam.rearDevices[hkCam.rearIdx].deviceId) {
+        return {
+          video: { deviceId: { exact: hkCam.rearDevices[hkCam.rearIdx].deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        };
+      }
+      return {
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      };
+    }
+
+    function hkHandleCamError(err, fromDirectTap) {
+      var name = (err && err.name) ? String(err.name) : "";
+      var msg = (err && err.message) ? String(err.message) : String(err || "");
+      var isDenied = /NotAllowedError|PermissionDeniedError|denied|permission/i.test(name + " " + msg);
+      if (isDenied && fromDirectTap) {
+        hkShowPermOverlay(hkCamT("deniedHelp"), true);
+      } else {
+        hkShowPermOverlay(hkCamT("needTap"), true);
+      }
+    }
+
+    function hkCreateTopOcrWorker() {
+      if (hkCam.ocrWorker) return Promise.resolve(hkCam.ocrWorker);
+      var opts = {
+        workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+        corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.0",
+        langPath: "https://tessdata.projectnaptha.com/4.0.0_fast",
+        workerBlobURL: true
+      };
+      return window.Tesseract.createWorker("eng", 1, opts)
+        .catch(function() { return window.Tesseract.createWorker("eng"); })
+        .then(function(worker) {
+          hkCam.ocrWorker = worker;
+          return worker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" })
+            .catch(function(){}).then(function(){ return worker; });
+        });
+    }
+
+    function hkStartLiveOcrLoop() {
+      var vid = document.getElementById("hkcVideo");
+      var ro = document.getElementById("hkcReadout");
+      if (ro) ro.textContent = hkCamT("listening");
+
+      var offCanvas = document.createElement("canvas");
+      var offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
+
+      function nextTick(ms) {
+        if (!hkCam.open || hkCam.mode !== "ocr") return;
+        hkCam.ocrTimer = setTimeout(scanFrame, ms);
+      }
+
+      function scanFrame() {
+        if (!hkCam.open || hkCam.mode !== "ocr" || !hkCam.ocrWorker || !vid || hkCam.ocrBusy) {
+          nextTick(500);
+          return;
+        }
+        if (hkCam.paused || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) {
+          nextTick(500);
+          return;
+        }
+        hkCam.ocrBusy = true;
+        try {
+          var vw = vid.videoWidth, vh = vid.videoHeight;
+          var sx = Math.floor(vw * 0.08), sy = Math.floor(vh * 0.28);
+          var sw = Math.floor(vw * 0.84), sh = Math.floor(vh * 0.44);
+          var tw = Math.min(560, sw);
+          var th = Math.max(110, Math.round(sh * (tw / sw)));
+          offCanvas.width = tw;
+          offCanvas.height = th;
+          offCtx.drawImage(vid, sx, sy, sw, sh, 0, 0, tw, th);
+
+          // Contraste adaptativo rápido para nombres y códigos de llaves
+          var img = offCtx.getImageData(0, 0, tw, th);
+          var d = img.data;
+          var minL = 255, maxL = 0;
+          for (var i = 0; i < d.length; i += 4) {
+            var l = (d[i] * 77 + d[i+1] * 150 + d[i+2] * 29) >> 8;
+            if (l < minL) minL = l;
+            if (l > maxL) maxL = l;
+          }
+          var span = Math.max(24, maxL - minL);
+          for (var j = 0; j < d.length; j += 4) {
+            var l2 = (d[j] * 77 + d[j+1] * 150 + d[j+2] * 29) >> 8;
+            var v = ((l2 - minL) * 255) / span;
+            v = (v - 128) * 1.35 + 128;
+            v = v < 0 ? 0 : (v > 255 ? 255 : v);
+            d[j] = d[j+1] = d[j+2] = v;
+          }
+          offCtx.putImageData(img, 0, 0);
+        } catch (_) {
+          hkCam.ocrBusy = false;
+          nextTick(650);
+          return;
+        }
+
+        hkCam.ocrWorker.recognize(offCanvas)
+          .then(function(res) {
+            if (!hkCam.open || hkCam.mode !== "ocr") return;
+            var txt = (res && res.data && res.data.text) ? res.data.text.replace(/\s+/g, " ").trim() : "";
+            var roEl = document.getElementById("hkcReadout");
+            if (txt && roEl && !roEl.classList.contains("hit")) roEl.textContent = txt.slice(0, 56);
+            if (txt.length >= 2) {
+              hkPostToApp({ type: "HK_CAM_OCR_TEXT", text: txt, ocrMode: hkCam.ocrMode });
+            }
+          })
+          .catch(function(){})
+          .finally(function() {
+            hkCam.ocrBusy = false;
+            nextTick(650);
+          });
+      }
+
+      nextTick(450);
+    }
+
+    function hkStartHardwareCamera(fromDirectTap) {
+      hkStopCamTracksOnly();
+      hkHidePermOverlay();
+      var ro = document.getElementById("hkcReadout");
+      var vid = document.getElementById("hkcVideo");
+      var qHost = document.getElementById("hkcQrHost");
+      var ocrOverlayEls = document.querySelectorAll(".hkc-ocr-only");
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        hkShowPermOverlay(hkCamT("deniedHelp"), false);
+        return;
+      }
+
+      if (hkCam.mode === "ocr") {
+        ocrOverlayEls.forEach(function(el){ el.style.display = "block"; });
+        if (vid) {
+          vid.style.display = "block";
+          vid.setAttribute("playsinline", "true");
+          vid.setAttribute("webkit-playsinline", "true");
+          vid.muted = true;
+          vid.autoplay = true;
+        }
+        if (qHost) qHost.style.display = "none";
+        if (ro) ro.textContent = hkCamT("loadingOcr");
+
+        // Llamar getUserMedia SINCRÓNICAMENTE antes de esperar la librería (obligatorio para iOS Safari)
+        var camP = navigator.mediaDevices.getUserMedia(hkGetVideoConstraints(fromDirectTap && hkCam.rearDevices.length > 1));
+        var ocrP = hkLoadCamLib("ocr").then(hkCreateTopOcrWorker);
+
+        camP.then(function(stream) {
+          if (!hkCam.open || hkCam.mode !== "ocr") {
+            try { stream.getTracks().forEach(function(t){ t.stop(); }); } catch(_){}
+            return;
+          }
+          hkCam.stream = stream;
+          vid.srcObject = stream;
+          vid.play().catch(function(){});
+          hkApplyCameraEnhancements(stream);
+          hkDiscoverRearCameras();
+          return ocrP.then(function() {
+            if (hkCam.open && hkCam.mode === "ocr") hkStartLiveOcrLoop();
+          });
+        }).catch(function(err) {
+          hkHandleCamError(err, fromDirectTap);
+        });
+        return;
+      }
+
+      // Modo QR / Código de Barras
+      ocrOverlayEls.forEach(function(el){ el.style.display = "none"; });
+      if (vid) vid.style.display = "none";
+      if (qHost) {
+        qHost.style.display = "block";
+        qHost.innerHTML = '<div id="hkcQrInner" style="width:100%;height:100%;"></div>';
+      }
+      if (ro) ro.textContent = hkCamT("loadingQr");
+
+      // Pre-validar permiso SINCRÓNICAMENTE dentro del gesto (soluciona iOS Safari + Android S25 Ultra)
+      var preStreamP = navigator.mediaDevices.getUserMedia(hkGetVideoConstraints(fromDirectTap && hkCam.rearDevices.length > 1));
+      var libP = hkLoadCamLib("qr");
+
+      preStreamP.then(function(stream) {
+        // Permiso concedido! Descubrir lentes y liberar el stream temporal para que Html5Qrcode lo tome
+        var chosenDeviceId = "";
+        try {
+          var settings = stream.getVideoTracks()[0].getSettings();
+          if (settings && settings.deviceId) chosenDeviceId = settings.deviceId;
+        } catch (_) {}
+        return hkDiscoverRearCameras().then(function() {
+          try { stream.getTracks().forEach(function(t){ t.stop(); }); } catch(_){}
+          return libP.then(function() {
+            if (!hkCam.open || hkCam.mode !== "qr") return;
+            var cameraIdOrConfig = (fromDirectTap && hkCam.rearDevices[hkCam.rearIdx] && hkCam.rearDevices[hkCam.rearIdx].deviceId)
+              ? hkCam.rearDevices[hkCam.rearIdx].deviceId
+              : (chosenDeviceId || { facingMode: "environment" });
+            hkCam.qrInstance = new window.Html5Qrcode("hkcQrInner");
+            return hkCam.qrInstance.start(
+              cameraIdOrConfig,
+              { fps: 12, qrbox: { width: 230, height: 150 }, aspectRatio: 1.77 },
+              function(decodedText) {
+                if (hkCam.paused) return;
+                var now = Date.now();
+                if (decodedText === hkCam.lastQrText && now - hkCam.lastQrTs < 1700) return;
+                hkCam.lastQrText = decodedText;
+                hkCam.lastQrTs = now;
+                if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
+                hkPostToApp({ type: "HK_CAM_QR", text: String(decodedText || "").trim() });
+              }
+            ).then(function() {
+              if (ro) ro.textContent = hkCamT("qrReady");
+              // Asegurar playsinline en iOS Safari dentro del video creado por Html5Qrcode
+              var v = qHost.querySelector("video");
+              if (v) { v.setAttribute("playsinline", "true"); v.setAttribute("webkit-playsinline", "true"); v.muted = true; }
+            });
+          });
+        });
+      }).catch(function(err) {
+        hkHandleCamError(err, fromDirectTap);
+      });
+    }
+
+    function hkOpenTopCamera(cfg) {
+      cfg = cfg || {};
+      hkCam.mode = cfg.mode === "qr" ? "qr" : "ocr";
+      hkCam.lang = cfg.lang === "en" ? "en" : "es";
+      hkCam.view = cfg.view || "checkout";
+      hkCam.ocrMode = cfg.ocrMode || "AUTO";
+      hkCam.paused = false;
+      hkCam.open = true;
+
+      var dock = document.getElementById("hkCamDock");
+      var titleEl = document.getElementById("hkcTitle");
+      var stepEl = document.getElementById("hkcStep");
+      var closeBtn = document.getElementById("hkcCloseBtn");
+      var modesEl = document.getElementById("hkcModes");
+
+      if (titleEl) titleEl.textContent = hkCam.mode === "qr" ? hkCamT("qrTitle") : hkCamT("ocrTitle");
+      if (stepEl) stepEl.textContent = cfg.stepText || "";
+      if (closeBtn) closeBtn.textContent = "✕ " + hkCamT("close");
+
+      if (modesEl) {
+        var showModes = hkCam.mode === "ocr" && hkCam.view === "checkout";
+        modesEl.style.display = showModes ? "flex" : "none";
+        modesEl.querySelectorAll(".hkc-pill").forEach(function(p) {
+          var m = p.getAttribute("data-m");
+          p.textContent = m === "AUTO" ? hkCamT("modeAuto") : (m === "NAME" ? hkCamT("modeName") : hkCamT("modeKey"));
+          p.classList.toggle("active", m === hkCam.ocrMode);
+        });
+      }
+
+      if (dock) dock.classList.add("open");
+      setTimeout(hkLayoutFrameForDock, 20);
+      hkStartHardwareCamera(false);
+    }
+
+    /* =========================================================================
+     * PUENTE TOP-LEVEL DE DESCARGAS PDF / EXCEL (Android S25 Ultra + iPhone iOS)
+     * ========================================================================= */
+    var hkLastDlBlob = null;
+    var hkLastDlName = "";
+    var hkLastDlMime = "";
+    var hkDlTimer = null;
+
+    function hkHandleTopDownload(msg) {
+      try {
+        var b64 = msg.base64 || "";
+        var mime = msg.mimeType || "application/octet-stream";
+        var fname = msg.fileName || "document.pdf";
+        var bin = atob(b64);
+        var arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var blob = new Blob([arr], { type: mime });
+        hkLastDlBlob = blob;
+        hkLastDlName = fname;
+        hkLastDlMime = mime;
+
+        var url = URL.createObjectURL(blob);
+        var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        var isStandalone = Boolean(window.navigator.standalone || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches));
+
+        // En Android/Desktop y Safari normal descarga directa desde la ventana superior
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = fname;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        // En iOS (especialmente iPhone PWA) mostrar además barra rápida Abrir/Compartir por 12s
+        if (isIOS || isStandalone) {
+          var bar = document.getElementById("hkDlBanner");
+          var txt = document.getElementById("hkDlText");
+          var act = document.getElementById("hkDlAction");
+          if (bar && txt && act) {
+            txt.textContent = "📄 " + fname;
+            act.onclick = function() {
+              try {
+                var file = new File([hkLastDlBlob], hkLastDlName, { type: hkLastDlMime });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                  navigator.share({ files: [file], title: hkLastDlName }).catch(function(){});
+                  return;
+                }
+              } catch (_) {}
+              window.open(url, "_blank");
+            };
+            bar.classList.add("show");
+            clearTimeout(hkDlTimer);
+            hkDlTimer = setTimeout(function() { bar.classList.remove("show"); }, 12000);
+          }
+        }
+        setTimeout(function() { try { URL.revokeObjectURL(url); } catch(_){} }, 25000);
+      } catch (e) {}
+    }
+
+    // Puente de mensajes entre la App (Apps Script iframe) y la ventana principal (GitHub Pages)
     window.addEventListener("message", function(event) {
       if (!event.data || !event.data.type) return;
-      if (event.data.type === "HK_PUSH_HELLO") {
+      if (event.source && !hkIframeSource) hkIframeSource = event.source;
+      var t = event.data.type;
+
+      if (t === "HK_PUSH_HELLO") {
         hkIframeSource = event.source;
+        hkSendHostCaps();
         hkSendSubToIframe();
         return;
       }
-      if (event.data.type === "HK_VIBRATE") {
-        if (!hkIframeSource && event.source) hkIframeSource = event.source;
+      if (t === "HK_VIBRATE") {
         if (navigator.vibrate) {
-          navigator.vibrate(event.data.pattern || 25);
+          try { navigator.vibrate(event.data.pattern || 25); } catch (_) {}
         }
+        return;
       }
+      if (t === "HK_CAM_OPEN") {
+        hkOpenTopCamera(event.data);
+        return;
+      }
+      if (t === "HK_CAM_CLOSE") {
+        hkCloseTopCamera(false);
+        return;
+      }
+      if (t === "HK_CAM_PAUSE") {
+        hkCam.paused = Boolean(event.data.paused);
+        return;
+      }
+      if (t === "HK_CAM_ACK") {
+        var stepEl = document.getElementById("hkcStep");
+        if (stepEl && event.data.stepText) stepEl.textContent = event.data.stepText;
+        if (event.data.hit && event.data.display) {
+          var ret = document.getElementById("hkcReticle");
+          var ro = document.getElementById("hkcReadout");
+          if (ret) ret.classList.add("hit");
+          if (ro) { ro.classList.add("hit"); ro.textContent = "✓ " + event.data.display; }
+          if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
+          setTimeout(function() {
+            if (ret) ret.classList.remove("hit");
+            if (ro) ro.classList.remove("hit");
+          }, 1400);
+        }
+        return;
+      }
+      if (t === "HK_DOWNLOAD") {
+        hkHandleTopDownload(event.data);
+        return;
+      }
+    });
+
+    document.addEventListener("DOMContentLoaded", function() {
+      document.getElementById("hkcCloseBtn").onclick = function() { hkCloseTopCamera(true); };
+      document.getElementById("hkcPermBtn").onclick = function() { hkStartHardwareCamera(true); };
+      document.getElementById("hkcTorchBtn").onclick = hkToggleTorch;
+      document.getElementById("hkcSwitchBtn").onclick = hkSwitchRearLens;
+      document.getElementById("hkDlClose").onclick = function() {
+        document.getElementById("hkDlBanner").classList.remove("show");
+      };
+      document.querySelectorAll("#hkcModes .hkc-pill").forEach(function(p) {
+        p.onclick = function() {
+          hkCam.ocrMode = p.getAttribute("data-m");
+          document.querySelectorAll("#hkcModes .hkc-pill").forEach(function(x) {
+            x.classList.toggle("active", x.getAttribute("data-m") === hkCam.ocrMode);
+          });
+          hkPostToApp({ type: "HK_CAM_OCR_MODE", ocrMode: hkCam.ocrMode });
+        };
+      });
     });
   </script>
 </head>
 <body>
-  <!-- REEMPLAZA PEGA_AQUI_TU_NUEVA_URL_EXEC por tu URL /exec de Apps Script -->
-  <iframe id="hkAppFrame" src="https://script.google.com/macros/s/AKfycbwCO9ewA449mjhco5c6qbwynE4XsDyp1ZUfTejAxd-dHZyTKWH2Os7PzfWPoq1keBXY/exec" allow="camera; clipboard-write" allowfullscreen></iframe>
+  <!-- Dock Superior de Cámara Nativa (Top-Level HTTPS: funciona en Android S25 Ultra y iPhone iOS) -->
+  <div id="hkCamDock">
+    <div class="hkc-bar">
+      <div id="hkcTitle" class="hkc-title">Cámara</div>
+      <div class="hkc-bar-btns">
+        <button id="hkcTorchBtn" type="button" class="hkc-btn" style="display:none;" title="Linterna">🔦</button>
+        <button id="hkcSwitchBtn" type="button" class="hkc-btn" style="display:none;" title="Cambiar lente">🔄</button>
+        <button id="hkcCloseBtn" type="button" class="hkc-btn hkc-btn-close">✕ Cerrar</button>
+      </div>
+    </div>
+    <div class="hkc-stage">
+      <video id="hkcVideo" autoplay playsinline webkit-playsinline muted></video>
+      <div id="hkcQrHost" style="display:none;"></div>
+      <div class="hkc-shade-top hkc-ocr-only"></div>
+      <div class="hkc-shade-bot hkc-ocr-only"></div>
+      <div id="hkcReticle" class="hkc-reticle hkc-ocr-only"></div>
+      <div id="hkcStep" class="hkc-step hkc-ocr-only"></div>
+      <div id="hkcPermOverlay" class="hkc-perm-overlay">
+        <div id="hkcPermMsg" class="hkc-perm-msg"></div>
+        <button id="hkcPermBtn" type="button" class="hkc-btn hkc-btn-green">📷 Activar Cámara</button>
+      </div>
+    </div>
+    <div class="hkc-footer">
+      <div id="hkcReadout" class="hkc-readout"></div>
+      <div id="hkcModes" class="hkc-modes" style="display:none;">
+        <button type="button" class="hkc-pill active" data-m="AUTO">Auto</button>
+        <button type="button" class="hkc-pill" data-m="NAME">Nombre</button>
+        <button type="button" class="hkc-pill" data-m="KEY">Llave</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Iframe Principal de Housekeeping Ops -->
+  <iframe id="hkAppFrame" src="https://script.google.com/macros/s/AKfycbwCO9ewA449mjhco5c6qbwynE4XsDyp1ZUfTejAxd-dHZyTKWH2Os7PzfWPoq1keBXY/exec" allow="camera *; microphone *; clipboard-write; autoplay" allowfullscreen></iframe>
+
+  <!-- Barra rápida de descarga/compartir para iPhone iOS -->
+  <div id="hkDlBanner">
+    <div id="hkDlText">📄 Archivo listo</div>
+    <button id="hkDlAction" type="button" class="hkc-btn hkc-btn-green" style="padding:6px 11px;font-size:12px;">Abrir / Guardar</button>
+    <button id="hkDlClose" type="button" class="hkc-btn" style="padding:5px 8px;">✕</button>
+  </div>
+
   <button id="btnActivarAlertas" type="button">🔔 Activar alertas</button>
 </body>
 </html>
