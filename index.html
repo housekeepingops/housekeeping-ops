@@ -139,11 +139,20 @@
 
     var hkIframeSource = null;
     var hkCamSource = null;
+    var hkCamPort = null;
+    var hkMsgSeq = 0;
+    var hkAckTimer = null;
     var hkOneSignalRef = null;
     var hkCurrentSubId = "";
 
     function hkPostToApp(msg, preferCamSource) {
+      if (msg && typeof msg === "object" && !msg.msgId) {
+        msg.msgId = "m_" + (++hkMsgSeq) + "_" + Date.now();
+      }
       var sent = false;
+      if (preferCamSource && hkCamPort) {
+        try { hkCamPort.postMessage(msg); sent = true; } catch (_) {}
+      }
       if (preferCamSource && hkCamSource) {
         try { hkCamSource.postMessage(msg, "*"); sent = true; } catch (_) {}
       }
@@ -180,7 +189,7 @@
         type: "HK_HOST_CAPS",
         camera: true,
         download: true,
-        version: 8
+        version: 9
       }, false);
     }
 
@@ -261,7 +270,7 @@
     }
 
     /* =========================================================================
-     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v8 (Android S25 Ultra + iPhone iOS)
+     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v9 (MessageChannel + Dual Bridge) (Android S25 Ultra + iPhone iOS)
      * - QR / Barras: Hardware BarcodeDetector nativo en Android/Chrome + jsQR & ZXing en iPhone iOS
      * - Texto en Vivo (OCR): Recorte matemático exacto object-fit:cover + Tesseract v5 fast (jsDelivr)
      * - Control de Zoom 2x, Linterna y Cambio de Lente trasero para Samsung S25 Ultra
@@ -337,7 +346,8 @@
         modeAuto: "Auto",
         modeName: es ? "Nombre" : "Name",
         modeKey: es ? "Llave" : "Key",
-        notFound: es ? "No coincide" : "No match"
+        notFound: es ? "No coincide" : "No match",
+        noAck: es ? "Sin respuesta de la app — publica v9 en Apps Script" : "No app response — deploy v9 in Apps Script"
       };
       return map[k] || k;
     }
@@ -417,6 +427,7 @@
     }
 
     function hkCloseTopCamera(notifyIframe) {
+      clearTimeout(hkAckTimer);
       hkCam.open = false;
       hkCam.paused = false;
       hkStopCamTracksOnly();
@@ -562,6 +573,10 @@
       hkCam.lastQrTs = now;
       if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
       hkSetReadout("QR: " + clean, "hit");
+      clearTimeout(hkAckTimer);
+      hkAckTimer = setTimeout(function() {
+        if (hkCam.open) hkSetReadout("⚠ " + hkCamT("noAck"), "warn");
+      }, 1400);
       hkPostToApp({ type: "HK_CAM_QR", text: clean }, true);
     }
 
@@ -931,12 +946,11 @@
     }
 
     // Puente de mensajes entre la App (Apps Script iframe) y la ventana principal (GitHub Pages)
-    window.addEventListener("message", function(event) {
-      if (!event.data || !event.data.type) return;
-      var t = event.data.type;
-      // Solo capturar event.source de mensajes propios HK_* (nunca de OneSignal u otros scripts)
-      if (t.indexOf("HK_") === 0 && event.source) {
-        hkIframeSource = event.source;
+    function hkHandleAppMessage(data, sourceWin, ports) {
+      if (!data || !data.type) return;
+      var t = data.type;
+      if (t.indexOf("HK_") === 0 && sourceWin) {
+        hkIframeSource = sourceWin;
       }
 
       if (t === "HK_PUSH_HELLO") {
@@ -946,13 +960,21 @@
       }
       if (t === "HK_VIBRATE") {
         if (navigator.vibrate) {
-          try { navigator.vibrate(event.data.pattern || 25); } catch (_) {}
+          try { navigator.vibrate(data.pattern || 25); } catch (_) {}
         }
         return;
       }
       if (t === "HK_CAM_OPEN") {
-        if (event.source) hkCamSource = event.source;
-        hkOpenTopCamera(event.data);
+        if (sourceWin) hkCamSource = sourceWin;
+        if (ports && ports[0]) {
+          try { if (hkCamPort) hkCamPort.close(); } catch (_) {}
+          hkCamPort = ports[0];
+          hkCamPort.onmessage = function(ev) {
+            hkHandleAppMessage(ev.data, null, null);
+          };
+          if (typeof hkCamPort.start === "function") hkCamPort.start();
+        }
+        hkOpenTopCamera(data);
         return;
       }
       if (t === "HK_CAM_CLOSE") {
@@ -960,27 +982,32 @@
         return;
       }
       if (t === "HK_CAM_PAUSE") {
-        hkCam.paused = Boolean(event.data.paused);
+        hkCam.paused = Boolean(data.paused);
         return;
       }
       if (t === "HK_CAM_ACK") {
+        clearTimeout(hkAckTimer);
         var stepEl = document.getElementById("hkcStep");
-        if (stepEl && event.data.stepText) {
-          stepEl.textContent = event.data.stepText;
+        if (stepEl && data.stepText) {
+          stepEl.textContent = data.stepText;
           stepEl.style.display = "block";
         }
-        if (event.data.hit && event.data.display) {
-          hkFlashReticle("hit", "✓ " + event.data.display);
+        if (data.hit && data.display) {
+          hkFlashReticle("hit", "✓ " + data.display);
           if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
-        } else if (event.data.notFound) {
-          hkFlashReticle("warn", "⚠ " + hkCamT("notFound") + ": " + String(event.data.notFound).slice(0, 36));
+        } else if (data.notFound) {
+          hkFlashReticle("warn", "⚠ " + hkCamT("notFound") + ": " + String(data.notFound).slice(0, 36));
         }
         return;
       }
       if (t === "HK_DOWNLOAD") {
-        hkHandleTopDownload(event.data);
+        hkHandleTopDownload(data);
         return;
       }
+    }
+
+    window.addEventListener("message", function(event) {
+      hkHandleAppMessage(event.data, event.source, event.ports);
     });
 
     document.addEventListener("DOMContentLoaded", function() {
