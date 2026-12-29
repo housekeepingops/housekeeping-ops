@@ -21,7 +21,7 @@
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F2942; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     #hkAppFrame { position: fixed; left: 0; right: 0; top: 0; bottom: 0; width: 100%; height: 100%; border: 0; transition: top 0.18s ease, height 0.18s ease; }
 
-    /* Top-Level Native Camera Dock (Android S25 Ultra + iPhone iOS Safari / PWA) */
+    /* Top-Level Native Camera Dock (Samsung S25 Ultra Android + iPhone iOS Safari / PWA) */
     #hkCamDock {
       position: fixed; top: 0; left: 0; right: 0; z-index: 999990;
       background: #0B1929; color: #FFFFFF;
@@ -36,38 +36,41 @@
       padding: 7px 10px; background: #0F2942;
     }
     .hkc-title { font-size: 12.5px; font-weight: 800; color: #E0F2FE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hkc-bar-btns { display: flex; gap: 6px; flex-shrink: 0; }
+    .hkc-bar-btns { display: flex; gap: 5px; flex-shrink: 0; }
     .hkc-btn {
       border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.12); color: #fff;
-      border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+      border-radius: 8px; padding: 5px 8px; font-size: 11.5px; font-weight: 700; cursor: pointer;
     }
     .hkc-btn-close { background: #DC2626; border-color: #EF4444; }
     .hkc-btn-green { background: #16A34A; border-color: #22C55E; padding: 10px 16px; font-size: 14px; border-radius: 10px; }
     .hkc-btn.active { background: #0EA5E9; border-color: #38BDF8; }
     .hkc-stage {
-      position: relative; width: 100%; height: 215px; background: #000; overflow: hidden;
+      position: relative; width: 100%; height: 225px; background: #000; overflow: hidden;
     }
     #hkcVideo {
       width: 100%; height: 100%; object-fit: cover; display: block;
     }
-    #hkcQrHost {
-      position: absolute; inset: 0; width: 100%; height: 100%; background: #000; overflow: hidden;
-    }
-    #hkcQrHost video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
     .hkc-shade-top, .hkc-shade-bot {
-      position: absolute; left: 0; right: 0; background: rgba(15, 23, 42, 0.56); pointer-events: none; z-index: 2;
+      position: absolute; left: 0; right: 0; background: rgba(15, 23, 42, 0.52); pointer-events: none; z-index: 2;
     }
-    .hkc-shade-top { top: 0; height: 28%; }
-    .hkc-shade-bot { bottom: 0; height: 28%; }
+    .hkc-shade-top { top: 0; height: 26%; }
+    .hkc-shade-bot { bottom: 0; height: 26%; }
     .hkc-reticle {
-      position: absolute; left: 8%; right: 8%; top: 28%; bottom: 28%;
+      position: absolute; left: 7%; right: 7%; top: 26%; bottom: 26%;
       border: 2.5px solid #38BDF8; border-radius: 10px; pointer-events: none; z-index: 3;
       box-shadow: 0 0 0 1px rgba(255,255,255,0.25) inset;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
+    .hkc-reticle.qr-box {
+      left: 16%; right: 16%; top: 14%; bottom: 14%;
+    }
     .hkc-reticle.hit {
       border-color: #10B981;
-      box-shadow: 0 0 0 3px rgba(16,185,129,0.5), 0 0 18px rgba(16,185,129,0.6) inset;
+      box-shadow: 0 0 0 3px rgba(16,185,129,0.55), 0 0 20px rgba(16,185,129,0.6) inset;
+    }
+    .hkc-reticle.warn {
+      border-color: #F59E0B;
+      box-shadow: 0 0 0 3px rgba(245,158,11,0.5) inset;
     }
     .hkc-step {
       position: absolute; top: 6px; left: 8px; right: 8px; z-index: 4;
@@ -87,6 +90,7 @@
     }
     .hkc-readout { flex: 1; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hkc-readout.hit { color: #34D399; }
+    .hkc-readout.warn { color: #FBBF24; }
     .hkc-modes { display: flex; gap: 4px; flex-shrink: 0; }
     .hkc-pill {
       border: 1px solid #334155; background: #1E293B; color: #CBD5E1;
@@ -134,19 +138,24 @@
     // =========================================================================
 
     var hkIframeSource = null;
+    var hkCamSource = null;
     var hkOneSignalRef = null;
     var hkCurrentSubId = "";
 
-    function hkGetIframeWindow() {
-      if (hkIframeSource) return hkIframeSource;
-      var ifr = document.getElementById("hkAppFrame");
-      return (ifr && ifr.contentWindow) ? ifr.contentWindow : null;
-    }
-
-    function hkPostToApp(msg) {
-      var target = hkGetIframeWindow();
-      if (!target) return;
-      try { target.postMessage(msg, "*"); } catch (_) {}
+    function hkPostToApp(msg, preferCamSource) {
+      var sent = false;
+      if (preferCamSource && hkCamSource) {
+        try { hkCamSource.postMessage(msg, "*"); sent = true; } catch (_) {}
+      }
+      if (hkIframeSource && (!preferCamSource || hkIframeSource !== hkCamSource)) {
+        try { hkIframeSource.postMessage(msg, "*"); sent = true; } catch (_) {}
+      }
+      if (!sent) {
+        var ifr = document.getElementById("hkAppFrame");
+        if (ifr && ifr.contentWindow) {
+          try { ifr.contentWindow.postMessage(msg, "*"); } catch (_) {}
+        }
+      }
     }
 
     function hkReadPushSubId() {
@@ -163,7 +172,7 @@
       var subId = explicitId || hkReadPushSubId();
       if (subId) hkCurrentSubId = subId;
       if (!hkCurrentSubId) return;
-      hkPostToApp({ type: "HK_PUSH_SUB", subscriptionId: hkCurrentSubId });
+      hkPostToApp({ type: "HK_PUSH_SUB", subscriptionId: hkCurrentSubId }, false);
     }
 
     function hkSendHostCaps() {
@@ -171,8 +180,8 @@
         type: "HK_HOST_CAPS",
         camera: true,
         download: true,
-        version: 6
-      });
+        version: 7
+      }, false);
     }
 
     if (ONESIGNAL_APP_ID && ONESIGNAL_APP_ID.indexOf("PEGA_AQUI") === -1) {
@@ -252,10 +261,11 @@
     }
 
     /* =========================================================================
-     * PUENTE NATIVO DE CÁMARA TOP-LEVEL (QR / BARRAS + OCR EN VIVO SIN FOTO)
-     * Corre en el dominio principal (github.io) para que el permiso de cámara
-     * aparezca y funcione en Samsung S25 Ultra (Android) y iPhone (iOS/Safari/PWA).
-     * Carga diferida: 0 KB hasta que un Admin/Master presione abrir cámara.
+     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v7 (Android S25 Ultra + iPhone iOS)
+     * - QR / Barras: Hardware BarcodeDetector nativo en Android/Chrome + jsQR & ZXing en iPhone iOS
+     * - Texto en Vivo (OCR): Recorte matemático exacto object-fit:cover + Tesseract v5 fast (jsDelivr)
+     * - Control de Zoom 2x, Linterna y Cambio de Lente trasero para Samsung S25 Ultra
+     * - 0 KB de librerías descargadas hasta que un Master/Admin abra la cámara
      * ========================================================================= */
     var hkCam = {
       open: false,
@@ -264,12 +274,15 @@
       view: "checkout",
       ocrMode: "AUTO",
       stream: null,
-      qrInstance: null,
+      barcodeDetector: null,
+      zxingReader: null,
       ocrWorker: null,
-      ocrTimer: null,
-      ocrBusy: false,
+      loopTimer: null,
+      frameBusy: false,
       paused: false,
       torchOn: false,
+      zoomOn: false,
+      zoomMax: 1,
       rearDevices: [],
       rearIdx: 0,
       lastQrText: "",
@@ -278,8 +291,9 @@
     };
 
     var HK_CAM_LIBS = {
-      qr:  { url: "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js", check: function(){ return typeof window.Html5Qrcode !== "undefined"; } },
-      ocr: { url: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", check: function(){ return typeof window.Tesseract !== "undefined"; } }
+      jsqr:  { url: "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js", check: function(){ return typeof window.jsQR !== "undefined"; } },
+      zxing: { url: "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js", check: function(){ return typeof window.ZXing !== "undefined"; } },
+      ocr:   { url: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", check: function(){ return typeof window.Tesseract !== "undefined"; } }
     };
 
     function hkLoadCamLib(key) {
@@ -315,15 +329,39 @@
         deniedHelp: es
           ? "El navegador bloqueó el permiso de cámara. En Android/Samsung: toca el ícono de ajustes junto a la dirección web → Permisos → Cámara → Permitir. En iPhone: toca aA (o Ajustes → Safari) → Cámara → Permitir, y luego presiona el botón verde."
           : "Camera permission was blocked. On Android/Samsung: tap the site settings icon next to the URL → Permissions → Camera → Allow. On iPhone: tap aA (or Settings → Safari) → Camera → Allow, then tap the green button.",
-        loadingOcr: es ? "Cargando lector de texto (solo 1ra vez)..." : "Loading live text reader (1st time only)...",
+        loadingOcr: es ? "Cargando lector de texto (1ra vez)..." : "Loading text reader (1st time)...",
         loadingQr: es ? "Iniciando escáner QR / Barras..." : "Starting QR / Barcode scanner...",
-        listening: es ? "Leyendo en vivo — centra el texto en el recuadro azul..." : "Scanning live — aim text inside the blue box...",
-        qrReady: es ? "Apunta al código QR o código de barras..." : "Point at QR code or barcode...",
+        listening: es ? "✓ Listo — centra el nombre o llave en el recuadro azul" : "✓ Ready — aim name or key inside the blue box",
+        qrReady: es ? "✓ Listo — apunta al QR o código de barras" : "✓ Ready — point at QR code or barcode",
+        ocrErr: es ? "Error cargando lector OCR. Revisa internet." : "OCR loader error. Check internet.",
         modeAuto: "Auto",
         modeName: es ? "Nombre" : "Name",
-        modeKey: es ? "Llave" : "Key"
+        modeKey: es ? "Llave" : "Key",
+        notFound: es ? "No coincide" : "No match"
       };
       return map[k] || k;
+    }
+
+    function hkSetReadout(text, cls) {
+      var ro = document.getElementById("hkcReadout");
+      if (!ro) return;
+      ro.classList.remove("hit", "warn");
+      if (cls) ro.classList.add(cls);
+      ro.textContent = text;
+    }
+
+    function hkFlashReticle(cls, msg) {
+      var ret = document.getElementById("hkcReticle");
+      if (ret) {
+        ret.classList.remove("hit", "warn");
+        ret.classList.add(cls);
+      }
+      if (msg) hkSetReadout(msg, cls);
+      setTimeout(function() {
+        if (ret) ret.classList.remove("hit", "warn");
+        var ro = document.getElementById("hkcReadout");
+        if (ro) ro.classList.remove("hit", "warn");
+      }, 1500);
     }
 
     function hkLayoutFrameForDock() {
@@ -331,7 +369,7 @@
       var ifr = document.getElementById("hkAppFrame");
       if (!dock || !ifr) return;
       if (hkCam.open) {
-        var h = dock.offsetHeight || 285;
+        var h = dock.offsetHeight || 295;
         ifr.style.top = h + "px";
         ifr.style.height = "calc(100% - " + h + "px)";
       } else {
@@ -361,11 +399,14 @@
     }
 
     function hkStopCamTracksOnly() {
-      if (hkCam.ocrTimer) { clearTimeout(hkCam.ocrTimer); hkCam.ocrTimer = null; }
-      hkCam.ocrBusy = false;
+      if (hkCam.loopTimer) { clearTimeout(hkCam.loopTimer); hkCam.loopTimer = null; }
+      hkCam.frameBusy = false;
       hkCam.torchOn = false;
+      hkCam.zoomOn = false;
       var torchBtn = document.getElementById("hkcTorchBtn");
       if (torchBtn) { torchBtn.style.display = "none"; torchBtn.classList.remove("active"); }
+      var zoomBtn = document.getElementById("hkcZoomBtn");
+      if (zoomBtn) { zoomBtn.style.display = "none"; zoomBtn.classList.remove("active"); }
 
       if (hkCam.stream) {
         try { hkCam.stream.getTracks().forEach(function(t){ try { t.stop(); } catch(_){} }); } catch(_){}
@@ -373,30 +414,17 @@
       }
       var vid = document.getElementById("hkcVideo");
       if (vid) { try { vid.srcObject = null; } catch(_){} }
-
-      if (hkCam.qrInstance) {
-        var qRef = hkCam.qrInstance;
-        hkCam.qrInstance = null;
-        try { qRef.stop().catch(function(){}).finally(function(){ try { qRef.clear(); } catch(_){} }); } catch(_){}
-      }
-      var qHost = document.getElementById("hkcQrHost");
-      if (qHost) qHost.innerHTML = "";
     }
 
     function hkCloseTopCamera(notifyIframe) {
       hkCam.open = false;
       hkCam.paused = false;
       hkStopCamTracksOnly();
-      if (hkCam.ocrWorker) {
-        var w = hkCam.ocrWorker;
-        hkCam.ocrWorker = null;
-        try { w.terminate().catch(function(){}); } catch(_){}
-      }
       var dock = document.getElementById("hkCamDock");
       if (dock) dock.classList.remove("open");
       hkHidePermOverlay();
       hkLayoutFrameForDock();
-      if (notifyIframe) hkPostToApp({ type: "HK_CAM_CLOSED" });
+      if (notifyIframe) hkPostToApp({ type: "HK_CAM_CLOSED" }, true);
     }
 
     function hkDiscoverRearCameras() {
@@ -428,6 +456,12 @@
           torchBtn.style.display = caps.torch ? "inline-block" : "none";
           torchBtn.classList.remove("active");
         }
+        var zoomBtn = document.getElementById("hkcZoomBtn");
+        if (zoomBtn && caps.zoom && caps.zoom.max >= 1.5) {
+          hkCam.zoomMax = Math.min(2.2, caps.zoom.max);
+          zoomBtn.style.display = "inline-block";
+          zoomBtn.classList.remove("active");
+        }
       } catch (_) {}
     }
 
@@ -446,6 +480,21 @@
       } catch (_) {}
     }
 
+    function hkToggleZoom() {
+      if (!hkCam.stream) return;
+      try {
+        var track = hkCam.stream.getVideoTracks()[0];
+        if (!track || !track.applyConstraints) return;
+        hkCam.zoomOn = !hkCam.zoomOn;
+        track.applyConstraints({ advanced: [{ zoom: hkCam.zoomOn ? hkCam.zoomMax : 1 }] })
+          .then(function() {
+            var btn = document.getElementById("hkcZoomBtn");
+            if (btn) btn.classList.toggle("active", hkCam.zoomOn);
+          })
+          .catch(function() { hkCam.zoomOn = false; });
+      } catch (_) {}
+    }
+
     function hkSwitchRearLens() {
       if (!hkCam.rearDevices || hkCam.rearDevices.length <= 1) return;
       hkCam.rearIdx = (hkCam.rearIdx + 1) % hkCam.rearDevices.length;
@@ -455,12 +504,12 @@
     function hkGetVideoConstraints(useSpecificDevice) {
       if (useSpecificDevice && hkCam.rearDevices[hkCam.rearIdx] && hkCam.rearDevices[hkCam.rearIdx].deviceId) {
         return {
-          video: { deviceId: { exact: hkCam.rearDevices[hkCam.rearIdx].deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { deviceId: { exact: hkCam.rearDevices[hkCam.rearIdx].deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false
         };
       }
       return {
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
       };
     }
@@ -476,57 +525,223 @@
       }
     }
 
+    // Cálculo exacto de recorte respetando object-fit: cover en Android e iPhone
+    function hkComputeVisibleVideoCrop(vid, leftFrac, topFrac, widthFrac, heightFrac) {
+      var vw = vid.videoWidth || 1280;
+      var vh = vid.videoHeight || 720;
+      var cw = vid.clientWidth || 360;
+      var ch = vid.clientHeight || 225;
+
+      var videoAspect = vw / vh;
+      var boxAspect = cw / ch;
+      var visX = 0, visY = 0, visW = vw, visH = vh;
+
+      if (videoAspect > boxAspect) {
+        visW = vh * boxAspect;
+        visX = (vw - visW) / 2;
+      } else {
+        visH = vw / boxAspect;
+        visY = (vh - visH) / 2;
+      }
+
+      return {
+        sx: Math.max(0, Math.floor(visX + visW * leftFrac)),
+        sy: Math.max(0, Math.floor(visY + visH * topFrac)),
+        sw: Math.max(20, Math.floor(visW * widthFrac)),
+        sh: Math.max(20, Math.floor(visH * heightFrac))
+      };
+    }
+
+    /* --- ESCÁNER QR / CÓDIGO DE BARRAS (Native BarcodeDetector + jsQR / ZXing iOS) --- */
+    function hkEmitQrHit(decodedText) {
+      var clean = String(decodedText || "").trim();
+      if (!clean) return;
+      var now = Date.now();
+      if (clean === hkCam.lastQrText && now - hkCam.lastQrTs < 1800) return;
+      hkCam.lastQrText = clean;
+      hkCam.lastQrTs = now;
+      if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
+      hkSetReadout("QR: " + clean, "hit");
+      hkPostToApp({ type: "HK_CAM_QR", text: clean }, true);
+    }
+
+    function hkInitQrDecoderAndRun() {
+      var vid = document.getElementById("hkcVideo");
+      var offCanvas = document.createElement("canvas");
+      var offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
+
+      function startNativeLoop(detector) {
+        hkSetReadout(hkCamT("qrReady"), "");
+        function tick() {
+          if (!hkCam.open || hkCam.mode !== "qr") return;
+          if (hkCam.paused || hkCam.frameBusy || !vid || vid.readyState < 2 || !vid.videoWidth) {
+            hkCam.loopTimer = setTimeout(tick, 180);
+            return;
+          }
+          hkCam.frameBusy = true;
+          detector.detect(vid)
+            .then(function(codes) {
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                hkEmitQrHit(codes[0].rawValue);
+              }
+            })
+            .catch(function(){})
+            .finally(function() {
+              hkCam.frameBusy = false;
+              if (hkCam.open && hkCam.mode === "qr") hkCam.loopTimer = setTimeout(tick, 160);
+            });
+        }
+        hkCam.loopTimer = setTimeout(tick, 150);
+      }
+
+      // 1) Intentar BarcodeDetector nativo (hardware ML Kit en Samsung S25 Ultra / Android Chrome)
+      if (typeof window.BarcodeDetector !== "undefined") {
+        var formatsPromise = typeof window.BarcodeDetector.getSupportedFormats === "function"
+          ? window.BarcodeDetector.getSupportedFormats().catch(function(){ return ["qr_code", "code_128", "code_39"]; })
+          : Promise.resolve(["qr_code", "code_128", "code_39"]);
+
+        formatsPromise.then(function(supported) {
+          if (!hkCam.open || hkCam.mode !== "qr") return;
+          var wanted = ["qr_code", "code_128", "code_39", "ean_13", "ean_8", "codabar", "itf", "data_matrix", "aztec", "pdf417"];
+          var activeFormats = wanted.filter(function(f){ return supported.indexOf(f) !== -1; });
+          if (activeFormats.length > 0) {
+            try {
+              hkCam.barcodeDetector = new window.BarcodeDetector({ formats: activeFormats });
+              startNativeLoop(hkCam.barcodeDetector);
+              return;
+            } catch (_) {}
+          }
+          startJsFallbackQrLoop();
+        });
+        return;
+      }
+
+      // 2) Fallback para iPhone (iOS Safari) y navegadores sin BarcodeDetector nativo: jsQR + ZXing
+      function startJsFallbackQrLoop() {
+        hkSetReadout(hkCamT("loadingQr"), "");
+        Promise.all([
+          hkLoadCamLib("jsqr").catch(function(){}),
+          hkLoadCamLib("zxing").catch(function(){})
+        ]).then(function() {
+          if (!hkCam.open || hkCam.mode !== "qr") return;
+          var zxReader = null;
+          if (typeof window.ZXing !== "undefined" && window.ZXing.BrowserMultiFormatReader) {
+            try { zxReader = new window.ZXing.BrowserMultiFormatReader(); } catch (_) {}
+          }
+          hkSetReadout(hkCamT("qrReady"), "");
+          var frameCount = 0;
+
+          function tickJs() {
+            if (!hkCam.open || hkCam.mode !== "qr") return;
+            if (hkCam.paused || hkCam.frameBusy || !vid || vid.readyState < 2 || !vid.videoWidth) {
+              hkCam.loopTimer = setTimeout(tickJs, 220);
+              return;
+            }
+            hkCam.frameBusy = true;
+            frameCount++;
+            try {
+              // Capturar toda el área visible del video (resolucion óptima para iPhone)
+              var crop = hkComputeVisibleVideoCrop(vid, 0, 0, 1, 1);
+              var tw = Math.min(720, crop.sw);
+              var th = Math.max(180, Math.round(crop.sh * (tw / crop.sw)));
+              offCanvas.width = tw;
+              offCanvas.height = th;
+              offCtx.drawImage(vid, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, tw, th);
+
+              var decoded = "";
+              if (typeof window.jsQR === "function") {
+                var imgData = offCtx.getImageData(0, 0, tw, th);
+                var qrRes = window.jsQR(imgData.data, tw, th, { inversionAttempts: "attemptBoth" });
+                if (qrRes && qrRes.data) decoded = qrRes.data;
+              }
+              if (decoded) {
+                hkEmitQrHit(decoded);
+                hkCam.frameBusy = false;
+                hkCam.loopTimer = setTimeout(tickJs, 240);
+                return;
+              }
+              // Cada 2 frames probar 1D Code128/Code39 con ZXing si no hubo QR
+              if (zxReader && frameCount % 2 === 0 && typeof zxReader.decodeFromCanvas === "function") {
+                try {
+                  var zRes = zxReader.decodeFromCanvas(offCanvas);
+                  if (zRes && zRes.getText && zRes.getText()) {
+                    hkEmitQrHit(zRes.getText());
+                  }
+                } catch (_) {}
+              }
+            } catch (_) {}
+            hkCam.frameBusy = false;
+            hkCam.loopTimer = setTimeout(tickJs, 220);
+          }
+
+          hkCam.loopTimer = setTimeout(tickJs, 200);
+        });
+      }
+
+      startJsFallbackQrLoop();
+    }
+
+    /* --- LECTOR DE TEXTO EN VIVO (OCR SIN FOTO — Nombres de empleados y Llaves) --- */
     function hkCreateTopOcrWorker() {
       if (hkCam.ocrWorker) return Promise.resolve(hkCam.ocrWorker);
-      var opts = {
-        workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
-        corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.0",
-        langPath: "https://tessdata.projectnaptha.com/4.0.0_fast",
-        workerBlobURL: true
+      var loggerFn = function(m) {
+        if (!hkCam.open || hkCam.mode !== "ocr" || hkCam.ocrWorker) return;
+        if (m && m.status && typeof m.progress === "number") {
+          var pct = Math.round(m.progress * 100);
+          if (pct > 0 && pct < 100) {
+            hkSetReadout(hkCamT("loadingOcr") + " " + pct + "%", "");
+          }
+        }
       };
-      return window.Tesseract.createWorker("eng", 1, opts)
-        .catch(function() { return window.Tesseract.createWorker("eng"); })
+      var fastOpts = {
+        langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_fast",
+        logger: loggerFn
+      };
+      return window.Tesseract.createWorker("eng", 1, fastOpts)
+        .catch(function() {
+          return window.Tesseract.createWorker("eng", 1, { logger: loggerFn });
+        })
         .then(function(worker) {
           hkCam.ocrWorker = worker;
-          return worker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" })
-            .catch(function(){}).then(function(){ return worker; });
+          return worker.setParameters({
+            tessedit_pageseg_mode: "6",
+            preserve_interword_spaces: "1"
+          }).catch(function(){}).then(function(){ return worker; });
         });
     }
 
     function hkStartLiveOcrLoop() {
       var vid = document.getElementById("hkcVideo");
-      var ro = document.getElementById("hkcReadout");
-      if (ro) ro.textContent = hkCamT("listening");
+      hkSetReadout(hkCamT("listening"), "");
 
       var offCanvas = document.createElement("canvas");
       var offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
 
       function nextTick(ms) {
         if (!hkCam.open || hkCam.mode !== "ocr") return;
-        hkCam.ocrTimer = setTimeout(scanFrame, ms);
+        hkCam.loopTimer = setTimeout(scanFrame, ms);
       }
 
       function scanFrame() {
-        if (!hkCam.open || hkCam.mode !== "ocr" || !hkCam.ocrWorker || !vid || hkCam.ocrBusy) {
-          nextTick(500);
+        if (!hkCam.open || hkCam.mode !== "ocr" || !hkCam.ocrWorker || !vid || hkCam.frameBusy) {
+          nextTick(450);
           return;
         }
         if (hkCam.paused || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) {
-          nextTick(500);
+          nextTick(450);
           return;
         }
-        hkCam.ocrBusy = true;
+        hkCam.frameBusy = true;
         try {
-          var vw = vid.videoWidth, vh = vid.videoHeight;
-          var sx = Math.floor(vw * 0.08), sy = Math.floor(vh * 0.28);
-          var sw = Math.floor(vw * 0.84), sh = Math.floor(vh * 0.44);
-          var tw = Math.min(560, sw);
-          var th = Math.max(110, Math.round(sh * (tw / sw)));
+          // Recorte EXACTO de lo que el usuario ve dentro del recuadro azul (7%..93% ancho, 26%..74% alto)
+          var crop = hkComputeVisibleVideoCrop(vid, 0.07, 0.26, 0.86, 0.48);
+          var tw = Math.min(720, Math.max(360, crop.sw));
+          var th = Math.max(100, Math.round(crop.sh * (tw / crop.sw)));
           offCanvas.width = tw;
           offCanvas.height = th;
-          offCtx.drawImage(vid, sx, sy, sw, sh, 0, 0, tw, th);
+          offCtx.drawImage(vid, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, tw, th);
 
-          // Contraste adaptativo rápido para nombres y códigos de llaves
+          // Escala de grises + estiramiento suave de contraste para texto impreso y etiquetas de llaves
           var img = offCtx.getImageData(0, 0, tw, th);
           var d = img.data;
           var minL = 255, maxL = 0;
@@ -535,18 +750,18 @@
             if (l < minL) minL = l;
             if (l > maxL) maxL = l;
           }
-          var span = Math.max(24, maxL - minL);
+          var span = Math.max(28, maxL - minL);
           for (var j = 0; j < d.length; j += 4) {
             var l2 = (d[j] * 77 + d[j+1] * 150 + d[j+2] * 29) >> 8;
             var v = ((l2 - minL) * 255) / span;
-            v = (v - 128) * 1.35 + 128;
+            v = (v - 128) * 1.25 + 128;
             v = v < 0 ? 0 : (v > 255 ? 255 : v);
             d[j] = d[j+1] = d[j+2] = v;
           }
           offCtx.putImageData(img, 0, 0);
         } catch (_) {
-          hkCam.ocrBusy = false;
-          nextTick(650);
+          hkCam.frameBusy = false;
+          nextTick(600);
           return;
         }
 
@@ -555,116 +770,72 @@
             if (!hkCam.open || hkCam.mode !== "ocr") return;
             var txt = (res && res.data && res.data.text) ? res.data.text.replace(/\s+/g, " ").trim() : "";
             var roEl = document.getElementById("hkcReadout");
-            if (txt && roEl && !roEl.classList.contains("hit")) roEl.textContent = txt.slice(0, 56);
+            if (txt && roEl && !roEl.classList.contains("hit") && !roEl.classList.contains("warn")) {
+              roEl.textContent = "👁 " + txt.slice(0, 56);
+            }
             if (txt.length >= 2) {
-              hkPostToApp({ type: "HK_CAM_OCR_TEXT", text: txt, ocrMode: hkCam.ocrMode });
+              hkPostToApp({ type: "HK_CAM_OCR_TEXT", text: txt, ocrMode: hkCam.ocrMode }, true);
             }
           })
           .catch(function(){})
           .finally(function() {
-            hkCam.ocrBusy = false;
-            nextTick(650);
+            hkCam.frameBusy = false;
+            nextTick(550);
           });
       }
 
-      nextTick(450);
+      nextTick(350);
     }
 
     function hkStartHardwareCamera(fromDirectTap) {
       hkStopCamTracksOnly();
       hkHidePermOverlay();
-      var ro = document.getElementById("hkcReadout");
       var vid = document.getElementById("hkcVideo");
-      var qHost = document.getElementById("hkcQrHost");
-      var ocrOverlayEls = document.querySelectorAll(".hkc-ocr-only");
+      var ret = document.getElementById("hkcReticle");
+      var shades = document.querySelectorAll(".hkc-shade-only");
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         hkShowPermOverlay(hkCamT("deniedHelp"), false);
         return;
       }
 
-      if (hkCam.mode === "ocr") {
-        ocrOverlayEls.forEach(function(el){ el.style.display = "block"; });
-        if (vid) {
-          vid.style.display = "block";
-          vid.setAttribute("playsinline", "true");
-          vid.setAttribute("webkit-playsinline", "true");
-          vid.muted = true;
-          vid.autoplay = true;
-        }
-        if (qHost) qHost.style.display = "none";
-        if (ro) ro.textContent = hkCamT("loadingOcr");
-
-        // Llamar getUserMedia SINCRÓNICAMENTE antes de esperar la librería (obligatorio para iOS Safari)
-        var camP = navigator.mediaDevices.getUserMedia(hkGetVideoConstraints(fromDirectTap && hkCam.rearDevices.length > 1));
-        var ocrP = hkLoadCamLib("ocr").then(hkCreateTopOcrWorker);
-
-        camP.then(function(stream) {
-          if (!hkCam.open || hkCam.mode !== "ocr") {
-            try { stream.getTracks().forEach(function(t){ t.stop(); }); } catch(_){}
-            return;
-          }
-          hkCam.stream = stream;
-          vid.srcObject = stream;
-          vid.play().catch(function(){});
-          hkApplyCameraEnhancements(stream);
-          hkDiscoverRearCameras();
-          return ocrP.then(function() {
-            if (hkCam.open && hkCam.mode === "ocr") hkStartLiveOcrLoop();
-          });
-        }).catch(function(err) {
-          hkHandleCamError(err, fromDirectTap);
-        });
-        return;
+      if (vid) {
+        vid.setAttribute("playsinline", "true");
+        vid.setAttribute("webkit-playsinline", "true");
+        vid.muted = true;
+        vid.autoplay = true;
       }
+      if (ret) ret.classList.toggle("qr-box", hkCam.mode === "qr");
+      shades.forEach(function(el){ el.style.display = hkCam.mode === "ocr" ? "block" : "none"; });
+      hkSetReadout(hkCam.mode === "qr" ? hkCamT("loadingQr") : hkCamT("loadingOcr"), "");
 
-      // Modo QR / Código de Barras
-      ocrOverlayEls.forEach(function(el){ el.style.display = "none"; });
-      if (vid) vid.style.display = "none";
-      if (qHost) {
-        qHost.style.display = "block";
-        qHost.innerHTML = '<div id="hkcQrInner" style="width:100%;height:100%;"></div>';
-      }
-      if (ro) ro.textContent = hkCamT("loadingQr");
+      // Llamar getUserMedia SINCRÓNICAMENTE (obligatorio para iOS Safari y Android PWA)
+      var camP = navigator.mediaDevices.getUserMedia(hkGetVideoConstraints(fromDirectTap && hkCam.rearDevices.length > 1));
+      var ocrP = hkCam.mode === "ocr"
+        ? hkLoadCamLib("ocr").then(hkCreateTopOcrWorker)
+        : Promise.resolve();
 
-      // Pre-validar permiso SINCRÓNICAMENTE dentro del gesto (soluciona iOS Safari + Android S25 Ultra)
-      var preStreamP = navigator.mediaDevices.getUserMedia(hkGetVideoConstraints(fromDirectTap && hkCam.rearDevices.length > 1));
-      var libP = hkLoadCamLib("qr");
-
-      preStreamP.then(function(stream) {
-        // Permiso concedido! Descubrir lentes y liberar el stream temporal para que Html5Qrcode lo tome
-        var chosenDeviceId = "";
-        try {
-          var settings = stream.getVideoTracks()[0].getSettings();
-          if (settings && settings.deviceId) chosenDeviceId = settings.deviceId;
-        } catch (_) {}
-        return hkDiscoverRearCameras().then(function() {
+      camP.then(function(stream) {
+        if (!hkCam.open) {
           try { stream.getTracks().forEach(function(t){ t.stop(); }); } catch(_){}
-          return libP.then(function() {
-            if (!hkCam.open || hkCam.mode !== "qr") return;
-            var cameraIdOrConfig = (fromDirectTap && hkCam.rearDevices[hkCam.rearIdx] && hkCam.rearDevices[hkCam.rearIdx].deviceId)
-              ? hkCam.rearDevices[hkCam.rearIdx].deviceId
-              : (chosenDeviceId || { facingMode: "environment" });
-            hkCam.qrInstance = new window.Html5Qrcode("hkcQrInner");
-            return hkCam.qrInstance.start(
-              cameraIdOrConfig,
-              { fps: 12, qrbox: { width: 230, height: 150 }, aspectRatio: 1.77 },
-              function(decodedText) {
-                if (hkCam.paused) return;
-                var now = Date.now();
-                if (decodedText === hkCam.lastQrText && now - hkCam.lastQrTs < 1700) return;
-                hkCam.lastQrText = decodedText;
-                hkCam.lastQrTs = now;
-                if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
-                hkPostToApp({ type: "HK_CAM_QR", text: String(decodedText || "").trim() });
-              }
-            ).then(function() {
-              if (ro) ro.textContent = hkCamT("qrReady");
-              // Asegurar playsinline en iOS Safari dentro del video creado por Html5Qrcode
-              var v = qHost.querySelector("video");
-              if (v) { v.setAttribute("playsinline", "true"); v.setAttribute("webkit-playsinline", "true"); v.muted = true; }
-            });
-          });
+          return;
+        }
+        hkCam.stream = stream;
+        vid.srcObject = stream;
+        vid.play().catch(function(){});
+        hkApplyCameraEnhancements(stream);
+        hkDiscoverRearCameras();
+
+        if (hkCam.mode === "qr") {
+          hkInitQrDecoderAndRun();
+          return;
+        }
+
+        // Modo OCR: si la cámara ya está abierta, esperar el worker por separado (nunca confundir error de OCR con error de permiso)
+        ocrP.then(function() {
+          if (hkCam.open && hkCam.mode === "ocr") hkStartLiveOcrLoop();
+        }).catch(function(ocrErr) {
+          hkSetReadout(hkCamT("ocrErr") + " (" + String((ocrErr && ocrErr.message) || ocrErr) + ")", "warn");
         });
       }).catch(function(err) {
         hkHandleCamError(err, fromDirectTap);
@@ -687,7 +858,10 @@
       var modesEl = document.getElementById("hkcModes");
 
       if (titleEl) titleEl.textContent = hkCam.mode === "qr" ? hkCamT("qrTitle") : hkCamT("ocrTitle");
-      if (stepEl) stepEl.textContent = cfg.stepText || "";
+      if (stepEl) {
+        stepEl.textContent = cfg.stepText || "";
+        stepEl.style.display = cfg.stepText ? "block" : "none";
+      }
       if (closeBtn) closeBtn.textContent = "✕ " + hkCamT("close");
 
       if (modesEl) {
@@ -730,7 +904,6 @@
         var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
         var isStandalone = Boolean(window.navigator.standalone || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches));
 
-        // En Android/Desktop y Safari normal descarga directa desde la ventana superior
         var a = document.createElement("a");
         a.href = url;
         a.download = fname;
@@ -739,7 +912,6 @@
         a.click();
         document.body.removeChild(a);
 
-        // En iOS (especialmente iPhone PWA) mostrar además barra rápida Abrir/Compartir por 12s
         if (isIOS || isStandalone) {
           var bar = document.getElementById("hkDlBanner");
           var txt = document.getElementById("hkDlText");
@@ -768,11 +940,13 @@
     // Puente de mensajes entre la App (Apps Script iframe) y la ventana principal (GitHub Pages)
     window.addEventListener("message", function(event) {
       if (!event.data || !event.data.type) return;
-      if (event.source && !hkIframeSource) hkIframeSource = event.source;
       var t = event.data.type;
+      // Solo capturar event.source de mensajes propios HK_* (nunca de OneSignal u otros scripts)
+      if (t.indexOf("HK_") === 0 && event.source) {
+        hkIframeSource = event.source;
+      }
 
       if (t === "HK_PUSH_HELLO") {
-        hkIframeSource = event.source;
         hkSendHostCaps();
         hkSendSubToIframe();
         return;
@@ -784,6 +958,7 @@
         return;
       }
       if (t === "HK_CAM_OPEN") {
+        if (event.source) hkCamSource = event.source;
         hkOpenTopCamera(event.data);
         return;
       }
@@ -797,17 +972,15 @@
       }
       if (t === "HK_CAM_ACK") {
         var stepEl = document.getElementById("hkcStep");
-        if (stepEl && event.data.stepText) stepEl.textContent = event.data.stepText;
+        if (stepEl && event.data.stepText) {
+          stepEl.textContent = event.data.stepText;
+          stepEl.style.display = "block";
+        }
         if (event.data.hit && event.data.display) {
-          var ret = document.getElementById("hkcReticle");
-          var ro = document.getElementById("hkcReadout");
-          if (ret) ret.classList.add("hit");
-          if (ro) { ro.classList.add("hit"); ro.textContent = "✓ " + event.data.display; }
+          hkFlashReticle("hit", "✓ " + event.data.display);
           if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
-          setTimeout(function() {
-            if (ret) ret.classList.remove("hit");
-            if (ro) ro.classList.remove("hit");
-          }, 1400);
+        } else if (event.data.notFound) {
+          hkFlashReticle("warn", "⚠ " + hkCamT("notFound") + ": " + String(event.data.notFound).slice(0, 36));
         }
         return;
       }
@@ -821,6 +994,7 @@
       document.getElementById("hkcCloseBtn").onclick = function() { hkCloseTopCamera(true); };
       document.getElementById("hkcPermBtn").onclick = function() { hkStartHardwareCamera(true); };
       document.getElementById("hkcTorchBtn").onclick = hkToggleTorch;
+      document.getElementById("hkcZoomBtn").onclick = hkToggleZoom;
       document.getElementById("hkcSwitchBtn").onclick = hkSwitchRearLens;
       document.getElementById("hkDlClose").onclick = function() {
         document.getElementById("hkDlBanner").classList.remove("show");
@@ -831,7 +1005,7 @@
           document.querySelectorAll("#hkcModes .hkc-pill").forEach(function(x) {
             x.classList.toggle("active", x.getAttribute("data-m") === hkCam.ocrMode);
           });
-          hkPostToApp({ type: "HK_CAM_OCR_MODE", ocrMode: hkCam.ocrMode });
+          hkPostToApp({ type: "HK_CAM_OCR_MODE", ocrMode: hkCam.ocrMode }, true);
         };
       });
     });
@@ -843,6 +1017,7 @@
     <div class="hkc-bar">
       <div id="hkcTitle" class="hkc-title">Cámara</div>
       <div class="hkc-bar-btns">
+        <button id="hkcZoomBtn" type="button" class="hkc-btn" style="display:none;" title="Zoom 2x">2x</button>
         <button id="hkcTorchBtn" type="button" class="hkc-btn" style="display:none;" title="Linterna">🔦</button>
         <button id="hkcSwitchBtn" type="button" class="hkc-btn" style="display:none;" title="Cambiar lente">🔄</button>
         <button id="hkcCloseBtn" type="button" class="hkc-btn hkc-btn-close">✕ Cerrar</button>
@@ -850,11 +1025,10 @@
     </div>
     <div class="hkc-stage">
       <video id="hkcVideo" autoplay playsinline webkit-playsinline muted></video>
-      <div id="hkcQrHost" style="display:none;"></div>
-      <div class="hkc-shade-top hkc-ocr-only"></div>
-      <div class="hkc-shade-bot hkc-ocr-only"></div>
-      <div id="hkcReticle" class="hkc-reticle hkc-ocr-only"></div>
-      <div id="hkcStep" class="hkc-step hkc-ocr-only"></div>
+      <div class="hkc-shade-top hkc-shade-only"></div>
+      <div class="hkc-shade-bot hkc-shade-only"></div>
+      <div id="hkcReticle" class="hkc-reticle"></div>
+      <div id="hkcStep" class="hkc-step"></div>
       <div id="hkcPermOverlay" class="hkc-perm-overlay">
         <div id="hkcPermMsg" class="hkc-perm-msg"></div>
         <button id="hkcPermBtn" type="button" class="hkc-btn hkc-btn-green">📷 Activar Cámara</button>
