@@ -88,7 +88,7 @@
       display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
       padding: 6px 10px; background: #0F172A; font-size: 11.5px; font-weight: 700; color: #CBD5E1;
     }
-    .hkc-readout { flex: 1; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hkc-readout { flex: 1; min-width: 120px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .hkc-readout.hit { color: #34D399; }
     .hkc-readout.warn { color: #FBBF24; }
     .hkc-modes { display: flex; gap: 4px; flex-shrink: 0; }
@@ -189,7 +189,7 @@
         type: "HK_HOST_CAPS",
         camera: true,
         download: true,
-        version: 9
+        version: 10
       }, false);
     }
 
@@ -270,7 +270,7 @@
     }
 
     /* =========================================================================
-     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v9 (MessageChannel + Dual Bridge) (Android S25 Ultra + iPhone iOS)
+     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v10 (Mensajes Exactos No Encontrado + MessageChannel) (Android S25 Ultra + iPhone iOS)
      * - QR / Barras: Hardware BarcodeDetector nativo en Android/Chrome + jsQR & ZXing en iPhone iOS
      * - Texto en Vivo (OCR): Recorte matemático exacto object-fit:cover + Tesseract v5 fast (jsDelivr)
      * - Control de Zoom 2x, Linterna y Cambio de Lente trasero para Samsung S25 Ultra
@@ -347,7 +347,7 @@
         modeName: es ? "Nombre" : "Name",
         modeKey: es ? "Llave" : "Key",
         notFound: es ? "No coincide" : "No match",
-        noAck: es ? "Sin respuesta de la app — publica v9 en Apps Script" : "No app response — deploy v9 in Apps Script"
+        noAck: es ? "Sin respuesta de la app — publica v10 en Apps Script" : "No app response — deploy v10 in Apps Script"
       };
       return map[k] || k;
     }
@@ -360,18 +360,20 @@
       ro.textContent = text;
     }
 
-    function hkFlashReticle(cls, msg) {
+    var hkFlashTimer = null;
+    function hkFlashReticle(cls, msg, durationMs) {
       var ret = document.getElementById("hkcReticle");
       if (ret) {
         ret.classList.remove("hit", "warn");
         ret.classList.add(cls);
       }
       if (msg) hkSetReadout(msg, cls);
-      setTimeout(function() {
+      clearTimeout(hkFlashTimer);
+      hkFlashTimer = setTimeout(function() {
         if (ret) ret.classList.remove("hit", "warn");
         var ro = document.getElementById("hkcReadout");
         if (ro) ro.classList.remove("hit", "warn");
-      }, 1500);
+      }, durationMs || (cls === "warn" ? 2800 : 1500));
     }
 
     function hkLayoutFrameForDock() {
@@ -571,8 +573,7 @@
       if (clean === hkCam.lastQrText && now - hkCam.lastQrTs < 1800) return;
       hkCam.lastQrText = clean;
       hkCam.lastQrTs = now;
-      if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
-      hkSetReadout("QR: " + clean, "hit");
+      hkSetReadout("QR: " + clean, "");
       clearTimeout(hkAckTimer);
       hkAckTimer = setTimeout(function() {
         if (hkCam.open) hkSetReadout("⚠ " + hkCamT("noAck"), "warn");
@@ -993,10 +994,12 @@
           stepEl.style.display = "block";
         }
         if (data.hit && data.display) {
-          hkFlashReticle("hit", "✓ " + data.display);
+          hkFlashReticle("hit", "✓ " + data.display, 1500);
           if (navigator.vibrate) try { navigator.vibrate([25, 40, 35]); } catch(_){}
         } else if (data.notFound) {
-          hkFlashReticle("warn", "⚠ " + hkCamT("notFound") + ": " + String(data.notFound).slice(0, 36));
+          var nfText = String(data.notFound);
+          hkFlashReticle("warn", "⚠ " + nfText, 2800);
+          if (navigator.vibrate) try { navigator.vibrate([60, 40, 60]); } catch(_){}
         }
         return;
       }
