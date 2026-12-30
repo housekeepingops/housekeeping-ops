@@ -53,10 +53,10 @@
     .hkc-shade-top, .hkc-shade-bot {
       position: absolute; left: 0; right: 0; background: rgba(15, 23, 42, 0.52); pointer-events: none; z-index: 2;
     }
-    .hkc-shade-top { top: 0; height: 26%; }
-    .hkc-shade-bot { bottom: 0; height: 26%; }
+    .hkc-shade-top { top: 0; height: 22%; }
+    .hkc-shade-bot { bottom: 0; height: 22%; }
     .hkc-reticle {
-      position: absolute; left: 7%; right: 7%; top: 26%; bottom: 26%;
+      position: absolute; left: 6%; right: 6%; top: 22%; bottom: 22%;
       border: 2.5px solid #38BDF8; border-radius: 10px; pointer-events: none; z-index: 3;
       box-shadow: 0 0 0 1px rgba(255,255,255,0.25) inset;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -189,7 +189,7 @@
         type: "HK_HOST_CAPS",
         camera: true,
         download: true,
-        version: 10
+        version: 11
       }, false);
     }
 
@@ -270,7 +270,7 @@
     }
 
     /* =========================================================================
-     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v10 (Mensajes Exactos No Encontrado + MessageChannel) (Android S25 Ultra + iPhone iOS)
+     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v11 (OCR Ultra-Rápido para Card IDs y Llaves + MessageChannel) (Android S25 Ultra + iPhone iOS)
      * - QR / Barras: Hardware BarcodeDetector nativo en Android/Chrome + jsQR & ZXing en iPhone iOS
      * - Texto en Vivo (OCR): Recorte matemático exacto object-fit:cover + Tesseract v5 fast (jsDelivr)
      * - Control de Zoom 2x, Linterna y Cambio de Lente trasero para Samsung S25 Ultra
@@ -347,7 +347,7 @@
         modeName: es ? "Nombre" : "Name",
         modeKey: es ? "Llave" : "Key",
         notFound: es ? "No coincide" : "No match",
-        noAck: es ? "Sin respuesta de la app — publica v10 en Apps Script" : "No app response — deploy v10 in Apps Script"
+        noAck: es ? "Sin respuesta de la app — publica v12 en Apps Script" : "No app response — deploy v12 in Apps Script"
       };
       return map[k] || k;
     }
@@ -697,7 +697,7 @@
       startJsFallbackQrLoop();
     }
 
-    /* --- LECTOR DE TEXTO EN VIVO (OCR SIN FOTO — Nombres de empleados y Llaves) --- */
+    /* --- LECTOR DE TEXTO EN VIVO v11 (OCR ULTRA-RÁPIDO PARA CARD IDs FÍSICOS Y LLAVES) --- */
     function hkCreateTopOcrWorker() {
       if (hkCam.ocrWorker) return Promise.resolve(hkCam.ocrWorker);
       var loggerFn = function(m) {
@@ -713,8 +713,11 @@
         .then(function(worker) {
           hkCam.ocrWorker = worker;
           return worker.setParameters({
-            tessedit_pageseg_mode: "6",
-            preserve_interword_spaces: "1"
+            tessedit_pageseg_mode: "11",
+            preserve_interword_spaces: "1",
+            load_system_dawg: "0",
+            load_freq_dawg: "0",
+            user_defined_dpi: "150"
           }).catch(function(){}).then(function(){ return worker; });
         });
     }
@@ -725,6 +728,7 @@
 
       var offCanvas = document.createElement("canvas");
       var offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
+      var hist = new Uint32Array(256);
 
       function nextTick(ms) {
         if (!hkCam.open || hkCam.mode !== "ocr") return;
@@ -733,67 +737,85 @@
 
       function scanFrame() {
         if (!hkCam.open || hkCam.mode !== "ocr" || !hkCam.ocrWorker || !vid || hkCam.frameBusy) {
-          nextTick(450);
+          nextTick(220);
           return;
         }
         if (hkCam.paused || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) {
-          nextTick(450);
+          nextTick(220);
           return;
         }
         hkCam.frameBusy = true;
         try {
-          // Recorte EXACTO de lo que el usuario ve dentro del recuadro azul (7%..93% ancho, 26%..74% alto)
-          var crop = hkComputeVisibleVideoCrop(vid, 0.07, 0.26, 0.86, 0.48);
-          var tw = Math.min(720, Math.max(360, crop.sw));
+          // Recorte EXACTO de lo visible en el recuadro azul (520px máx = ~2x más rápido y nítido para Card IDs)
+          var crop = hkComputeVisibleVideoCrop(vid, 0.06, 0.22, 0.88, 0.56);
+          var tw = Math.min(520, Math.max(320, crop.sw));
           var th = Math.max(100, Math.round(crop.sh * (tw / crop.sw)));
           offCanvas.width = tw;
           offCanvas.height = th;
           offCtx.drawImage(vid, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, tw, th);
 
-          // Escala de grises + estiramiento suave de contraste para texto impreso y etiquetas de llaves
+          // Contraste por percentiles (5%-95%): resiste reflejos de plástico laminado en Card IDs
           var img = offCtx.getImageData(0, 0, tw, th);
           var d = img.data;
-          var minL = 255, maxL = 0;
+          hist.fill(0);
+          var totalPx = tw * th;
           for (var i = 0; i < d.length; i += 4) {
-            var l = (d[i] * 77 + d[i+1] * 150 + d[i+2] * 29) >> 8;
-            if (l < minL) minL = l;
-            if (l > maxL) maxL = l;
+            var lum = (d[i] * 77 + d[i+1] * 150 + d[i+2] * 29) >> 8;
+            d[i] = lum;
+            hist[lum]++;
           }
-          var span = Math.max(28, maxL - minL);
+          var lowCut = (totalPx * 5) / 100;
+          var highCut = (totalPx * 95) / 100;
+          var acc = 0, pLow = 0, pHigh = 255;
+          for (var b = 0; b < 256; b++) {
+            acc += hist[b];
+            if (acc >= lowCut) { pLow = b; break; }
+          }
+          acc = 0;
+          for (var b2 = 0; b2 < 256; b2++) {
+            acc += hist[b2];
+            if (acc >= highCut) { pHigh = b2; break; }
+          }
+          var span = Math.max(32, pHigh - pLow);
+          var invSpan = 255 / span;
           for (var j = 0; j < d.length; j += 4) {
-            var l2 = (d[j] * 77 + d[j+1] * 150 + d[j+2] * 29) >> 8;
-            var v = ((l2 - minL) * 255) / span;
-            v = (v - 128) * 1.25 + 128;
+            var v = (d[j] - pLow) * invSpan;
+            v = (v - 128) * 1.28 + 128;
             v = v < 0 ? 0 : (v > 255 ? 255 : v);
             d[j] = d[j+1] = d[j+2] = v;
           }
           offCtx.putImageData(img, 0, 0);
         } catch (_) {
           hkCam.frameBusy = false;
-          nextTick(600);
+          nextTick(260);
           return;
         }
 
         hkCam.ocrWorker.recognize(offCanvas)
           .then(function(res) {
             if (!hkCam.open || hkCam.mode !== "ocr") return;
-            var txt = (res && res.data && res.data.text) ? res.data.text.replace(/\s+/g, " ").trim() : "";
+            var rawMultiline = (res && res.data && res.data.text) ? String(res.data.text) : "";
+            var lines = rawMultiline
+              .split(/\r?\n/)
+              .map(function(ln){ return ln.replace(/\s+/g, " ").trim(); })
+              .filter(function(ln){ return ln.length >= 2; });
+            var txt = lines.join(" ").trim();
             var roEl = document.getElementById("hkcReadout");
             if (txt && roEl && !roEl.classList.contains("hit") && !roEl.classList.contains("warn")) {
-              roEl.textContent = "👁 " + txt.slice(0, 56);
+              roEl.textContent = "👁 " + txt.slice(0, 64);
             }
             if (txt.length >= 2) {
-              hkPostToApp({ type: "HK_CAM_OCR_TEXT", text: txt, ocrMode: hkCam.ocrMode }, true);
+              hkPostToApp({ type: "HK_CAM_OCR_TEXT", text: txt, lines: lines, ocrMode: hkCam.ocrMode }, true);
             }
           })
           .catch(function(){})
           .finally(function() {
             hkCam.frameBusy = false;
-            nextTick(550);
+            nextTick(150);
           });
       }
 
-      nextTick(350);
+      nextTick(150);
     }
 
     function hkStartHardwareCamera(fromDirectTap) {
