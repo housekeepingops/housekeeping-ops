@@ -1,3 +1,4 @@
+<!-- Housekeeping Ops PWA Host v1.0.0 | Author: Ronald Alvarez -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -17,11 +18,10 @@
 
   <title>Housekeeping Ops</title>
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0F2942; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     #hkAppFrame { position: fixed; left: 0; right: 0; top: 0; bottom: 0; width: 100%; height: 100%; border: 0; transition: top 0.18s ease, height 0.18s ease; }
 
-    /* Top-Level Native Camera Dock (Samsung S25 Ultra Android + iPhone iOS Safari / PWA) */
     #hkCamDock {
       position: fixed; top: 0; left: 0; right: 0; z-index: 999990;
       background: #0B1929; color: #FFFFFF;
@@ -98,7 +98,6 @@
     }
     .hkc-pill.active { background: #0EA5E9; border-color: #38BDF8; color: #fff; }
 
-    /* iOS / Android Top-Level Download Toast Bar */
     #hkDlBanner {
       position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 999995;
       background: #0F2942; color: #fff; border: 1.5px solid #38BDF8; border-radius: 14px;
@@ -125,17 +124,12 @@
       cursor: pointer;
       display: none;
     }
-  </style>
+</style>
 
-  <!-- Notificaciones Push Selectivas (OneSignal v16 — Fondo + Pantalla Apagada) -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
-    // =========================================================================
-    // CONFIGURACIÓN (CONSERVA TU APP ID Y TU REPO)
-    // =========================================================================
-    var ONESIGNAL_APP_ID = "f823bd67-661b-470c-a952-37d929973fa8";
+var ONESIGNAL_APP_ID = "f823bd67-661b-470c-a952-37d929973fa8";
     var REPO_NAME = "housekeeping-ops";
-    // =========================================================================
 
     var hkIframeSource = null;
     var hkCamSource = null;
@@ -189,11 +183,11 @@
         type: "HK_HOST_CAPS",
         camera: true,
         download: true,
-        version: 11
+        version: 1
       }, false);
     }
 
-    if (ONESIGNAL_APP_ID && ONESIGNAL_APP_ID.indexOf("PEGA_AQUI") === -1) {
+    if (ONESIGNAL_APP_ID) {
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       OneSignalDeferred.push(async function(OneSignal) {
         hkOneSignalRef = OneSignal;
@@ -269,16 +263,9 @@
       });
     }
 
-    /* =========================================================================
-     * MOTOR DE CÁMARA UNIFICADO TOP-LEVEL v11 (OCR Ultra-Rápido para Card IDs y Llaves + MessageChannel) (Android S25 Ultra + iPhone iOS)
-     * - QR / Barras: Hardware BarcodeDetector nativo en Android/Chrome + jsQR & ZXing en iPhone iOS
-     * - Texto en Vivo (OCR): Recorte matemático exacto object-fit:cover + Tesseract v5 fast (jsDelivr)
-     * - Control de Zoom 2x, Linterna y Cambio de Lente trasero para Samsung S25 Ultra
-     * - 0 KB de librerías descargadas hasta que un Master/Admin abra la cámara
-     * ========================================================================= */
     var hkCam = {
       open: false,
-      mode: "ocr",        // "qr" | "ocr"
+      mode: "ocr",
       lang: "es",
       view: "checkout",
       ocrMode: "AUTO",
@@ -347,7 +334,7 @@
         modeName: es ? "Nombre" : "Name",
         modeKey: es ? "Llave" : "Key",
         notFound: es ? "No coincide" : "No match",
-        noAck: es ? "Sin respuesta de la app — publica v12 en Apps Script" : "No app response — deploy v12 in Apps Script"
+        noAck: es ? "Sin respuesta de la app — recarga la página" : "No app response — reload the page"
       };
       return map[k] || k;
     }
@@ -538,7 +525,6 @@
       }
     }
 
-    // Cálculo exacto de recorte respetando object-fit: cover en Android e iPhone
     function hkComputeVisibleVideoCrop(vid, leftFrac, topFrac, widthFrac, heightFrac) {
       var vw = vid.videoWidth || 1280;
       var vh = vid.videoHeight || 720;
@@ -565,7 +551,6 @@
       };
     }
 
-    /* --- ESCÁNER QR / CÓDIGO DE BARRAS (Native BarcodeDetector + jsQR / ZXing iOS) --- */
     function hkEmitQrHit(decodedText) {
       var clean = String(decodedText || "").trim();
       if (!clean) return;
@@ -610,7 +595,6 @@
         hkCam.loopTimer = setTimeout(tick, 150);
       }
 
-      // 1) Intentar BarcodeDetector nativo (hardware ML Kit en Samsung S25 Ultra / Android Chrome)
       if (typeof window.BarcodeDetector !== "undefined") {
         var formatsPromise = typeof window.BarcodeDetector.getSupportedFormats === "function"
           ? window.BarcodeDetector.getSupportedFormats().catch(function(){ return ["qr_code", "code_128", "code_39"]; })
@@ -632,7 +616,6 @@
         return;
       }
 
-      // 2) Fallback para iPhone (iOS Safari) y navegadores sin BarcodeDetector nativo: jsQR + ZXing
       function startJsFallbackQrLoop() {
         hkSetReadout(hkCamT("loadingQr"), "");
         Promise.all([
@@ -656,7 +639,7 @@
             hkCam.frameBusy = true;
             frameCount++;
             try {
-              // Capturar toda el área visible del video (resolucion óptima para iPhone)
+
               var crop = hkComputeVisibleVideoCrop(vid, 0, 0, 1, 1);
               var tw = Math.min(720, crop.sw);
               var th = Math.max(180, Math.round(crop.sh * (tw / crop.sw)));
@@ -676,7 +659,7 @@
                 hkCam.loopTimer = setTimeout(tickJs, 240);
                 return;
               }
-              // Cada 2 frames probar 1D Code128/Code39 con ZXing si no hubo QR
+
               if (zxReader && frameCount % 2 === 0 && typeof zxReader.decodeFromCanvas === "function") {
                 try {
                   var zRes = zxReader.decodeFromCanvas(offCanvas);
@@ -697,7 +680,6 @@
       startJsFallbackQrLoop();
     }
 
-    /* --- LECTOR DE TEXTO EN VIVO v11 (OCR ULTRA-RÁPIDO PARA CARD IDs FÍSICOS Y LLAVES) --- */
     function hkCreateTopOcrWorker() {
       if (hkCam.ocrWorker) return Promise.resolve(hkCam.ocrWorker);
       var loggerFn = function(m) {
@@ -746,7 +728,7 @@
         }
         hkCam.frameBusy = true;
         try {
-          // Recorte EXACTO de lo visible en el recuadro azul (520px máx = ~2x más rápido y nítido para Card IDs)
+
           var crop = hkComputeVisibleVideoCrop(vid, 0.06, 0.22, 0.88, 0.56);
           var tw = Math.min(520, Math.max(320, crop.sw));
           var th = Math.max(100, Math.round(crop.sh * (tw / crop.sw)));
@@ -754,7 +736,6 @@
           offCanvas.height = th;
           offCtx.drawImage(vid, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, tw, th);
 
-          // Contraste por percentiles (5%-95%): resiste reflejos de plástico laminado en Card IDs
           var img = offCtx.getImageData(0, 0, tw, th);
           var d = img.data;
           hist.fill(0);
@@ -840,7 +821,6 @@
       shades.forEach(function(el){ el.style.display = hkCam.mode === "ocr" ? "block" : "none"; });
       hkSetReadout(hkCam.mode === "qr" ? hkCamT("loadingQr") : hkCamT("loadingOcr"), "");
 
-      // Llamar getUserMedia SINCRÓNICAMENTE (obligatorio para iOS Safari y Android PWA)
       var camP = navigator.mediaDevices.getUserMedia(hkGetVideoConstraints(fromDirectTap && hkCam.rearDevices.length > 1));
       var ocrP = hkCam.mode === "ocr"
         ? hkLoadCamLib("ocr").then(hkCreateTopOcrWorker)
@@ -862,7 +842,6 @@
           return;
         }
 
-        // Modo OCR: si la cámara ya está abierta, esperar el worker por separado (nunca confundir error de OCR con error de permiso)
         ocrP.then(function() {
           if (hkCam.open && hkCam.mode === "ocr") hkStartLiveOcrLoop();
         }).catch(function(ocrErr) {
@@ -910,9 +889,6 @@
       hkStartHardwareCamera(false);
     }
 
-    /* =========================================================================
-     * PUENTE TOP-LEVEL DE DESCARGAS PDF / EXCEL (Android S25 Ultra + iPhone iOS)
-     * ========================================================================= */
     var hkLastDlBlob = null;
     var hkLastDlName = "";
     var hkLastDlMime = "";
@@ -968,7 +944,6 @@
       } catch (e) {}
     }
 
-    // Puente de mensajes entre la App (Apps Script iframe) y la ventana principal (GitHub Pages)
     function hkHandleAppMessage(data, sourceWin, ports) {
       if (!data || !data.type) return;
       var t = data.type;
@@ -1054,10 +1029,10 @@
         };
       });
     });
-  </script>
+</script>
 </head>
 <body>
-  <!-- Dock Superior de Cámara Nativa (Top-Level HTTPS: funciona en Android S25 Ultra y iPhone iOS) -->
+
   <div id="hkCamDock">
     <div class="hkc-bar">
       <div id="hkcTitle" class="hkc-title">Cámara</div>
@@ -1089,10 +1064,8 @@
     </div>
   </div>
 
-  <!-- Iframe Principal de Housekeeping Ops -->
   <iframe id="hkAppFrame" src="https://script.google.com/macros/s/AKfycbwCO9ewA449mjhco5c6qbwynE4XsDyp1ZUfTejAxd-dHZyTKWH2Os7PzfWPoq1keBXY/exec" allow="camera *; microphone *; clipboard-write; autoplay" allowfullscreen></iframe>
 
-  <!-- Barra rápida de descarga/compartir para iPhone iOS -->
   <div id="hkDlBanner">
     <div id="hkDlText">📄 Archivo listo</div>
     <button id="hkDlAction" type="button" class="hkc-btn hkc-btn-green" style="padding:6px 11px;font-size:12px;">Abrir / Guardar</button>
